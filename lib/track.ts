@@ -3,7 +3,7 @@
 /** Envoi d'événements aux outils de mesure chargés (uniquement après consentement). */
 type W = Window & { gtag?: (...a: unknown[]) => void; fbq?: (...a: unknown[]) => void; __adsLead?: string; __gtm?: boolean; dataLayer?: unknown[] };
 
-export function track(event: "lead" | "call" | "datasheet" | "walau_open" | "walau_message", params: Record<string, unknown> = {}) {
+export function track(event: "lead" | "call" | "datasheet" | "walau_open" | "walau_message" | "testimonial_play", params: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
   const w = window as W;
   const ga: Record<string, string> = { lead: "generate_lead", call: "click_to_call", datasheet: "file_download", walau_open: "walau_open", walau_message: "generate_lead" };

@@ -28,6 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(sections.conseils ? [{ url: u("/conseils"), changeFrequency: "weekly" as const, priority: 0.6 }] : []),
     ...articles.map((a) => ({ url: u(`/conseils/${a.slug}`), lastModified: a.updatedAt, priority: 0.6, ...(a.image ? { images: [u(a.image)] } : {}) })),
     ...(sections.realisations ? [{ url: u("/realisations"), priority: 0.5 }] : []),
+    ...(sections.avis ? [{ url: u("/avis"), changeFrequency: "weekly" as const, priority: 0.6 }] : []),
     ...(sections.promotions ? [{ url: u("/promotions"), changeFrequency: "weekly" as const, priority: 0.6 }] : []),
     ...(sections.occasion ? [{ url: u("/occasion"), changeFrequency: "weekly" as const, priority: 0.6 }] : []),
     ...used.map((v) => ({ url: u(`/occasion/${v.slug}`), lastModified: v.updatedAt, priority: 0.5 })),

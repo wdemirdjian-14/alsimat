@@ -59,6 +59,7 @@ model Vehicle {
   colors           String[]          @default([])
   upholstery       String[]          @default([])
   categories       VehicleCategory[]
+  testimonials     Testimonial[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 }
@@ -337,4 +338,37 @@ model PushSubscription {
   topics    String[]  @default(["demandes", "campagnes"])
   createdAt DateTime  @default(now())
   lastUsed  DateTime?
+}
+
+/// Avis et témoignages clients (texte, vidéo importée ou YouTube)
+model Testimonial {
+  id        String    @id @default(cuid())
+  name      String
+  role      String?
+  company   String?
+  city      String?
+  /// Note sur 5 (facultative)
+  rating    Int?
+  title     String?
+  quote     String?   @db.Text
+  /// Vidéo importée et compressée (/uploads/videos/…mp4)
+  video     String?
+  poster    String?
+  duration  Int?
+  /// Identifiant YouTube (11 caractères)
+  youtubeId String?
+  /// Format portrait (téléphone, YouTube Shorts)
+  vertical  Boolean   @default(false)
+  photo     String?
+  source    String?
+  date      DateTime?
+  vehicleId String?
+  vehicle   Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  featured  Boolean   @default(false)
+  published Boolean   @default(true)
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([published, featured])
 }

@@ -6,6 +6,8 @@ import { Breadcrumbs } from "@/components/site/breadcrumbs";
 import { Gallery } from "@/components/site/gallery";
 import { InquiryForm } from "@/components/site/inquiry-form";
 import { Faq } from "@/components/site/faq";
+import { TestimonialsBand } from "@/components/site/testimonials";
+import { getVehicleTestimonials } from "@/lib/testimonials";
 import { JsonLd } from "@/components/site/json-ld";
 import { VehicleShowcase } from "@/components/site/vehicle-showcase";
 import { productFaq, productJsonLd } from "@/lib/product";
@@ -43,7 +45,8 @@ export default async function VehiclePage({ params }: Props) {
     await redirectIfAny(`/vehicules/${slug}`);
     notFound();
   }
-  const [related, company] = await Promise.all([getRelatedVehicles(v), getCompany()]);
+  const [related, company, reviews] = await Promise.all([getRelatedVehicles(v), getCompany(), getVehicleTestimonials(v.id)]);
+  const reviewsBand = <TestimonialsBand items={reviews} eyebrow="Ils l'utilisent" title={`Avis sur le ${v.name.trim()}`} />;
   const s = keySpecs(v);
   const specs = specsOf(v);
   const cat = primaryCategory(v);
@@ -53,7 +56,7 @@ export default async function VehiclePage({ params }: Props) {
   if (v.spotlight)
     return (
       <>
-        <VehicleShowcase v={v} crumbs={crumbs} related={related} phone={company.phone} />
+        <VehicleShowcase v={v} crumbs={crumbs} related={related} phone={company.phone}>{reviewsBand}</VehicleShowcase>
         <JsonLd data={productJsonLd(v, cat?.name)} />
       </>
     );
@@ -165,6 +168,8 @@ export default async function VehiclePage({ params }: Props) {
         <h2 className="section-title !text-3xl lg:col-span-4">Questions fréquentes</h2>
         <div className="lg:col-span-8"><Faq items={productFaq(v)} /></div>
       </section>
+
+      {reviewsBand}
 
       <section id="devis" className="scroll-mt-28 bg-sand py-16 lg:py-24">
         <div className="container-x grid gap-10 lg:grid-cols-12">

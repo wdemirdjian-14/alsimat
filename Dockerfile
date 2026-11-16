@@ -11,7 +11,8 @@ RUN npm run build
 
 # ---- Image d'exécution (légère) ----
 FROM node:22-alpine AS runner
-RUN apk add --no-cache openssl
+# ffmpeg : compression des vidéos de témoignages clients
+RUN apk add --no-cache openssl ffmpeg
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 UPLOAD_DIR=/app/uploads
 RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs \

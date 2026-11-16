@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  BookOpen, Car, ExternalLink, FolderTree, Gauge, Images, Inbox, LayoutTemplate, ListChecks, LogOut, Mail, Megaphone, Menu, MoreHorizontal, Recycle, Search, Send, Settings, ShieldCheck, Tag, User, Users, X,
+  BookOpen, Car, ExternalLink, FolderTree, Gauge, Images, Inbox, LayoutTemplate, ListChecks, LogOut, Mail, Megaphone, Menu, MoreHorizontal, Recycle, Search, Send, Settings, ShieldCheck, Star, Tag, User, Users, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RegisterSW } from "./app-install";
@@ -23,6 +23,7 @@ const NAV = [
   { href: "/admin/gammes", label: "Gammes", icon: FolderTree },
   { href: "/admin/occasion", label: "Occasion", icon: Recycle },
   { href: "/admin/promotions", label: "Promotions", icon: Tag },
+  { href: "/admin/avis", label: "Avis clients", icon: Star },
   { href: "/admin/realisations", label: "Réalisations", icon: Images },
   { href: "/admin/conseils", label: "Conseils (blog)", icon: BookOpen },
   { href: "/admin/contenu", label: "Contenu des pages", icon: LayoutTemplate },

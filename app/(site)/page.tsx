@@ -6,7 +6,9 @@ import { Faq, type FaqItem } from "@/components/site/faq";
 import { HeroMoment, type MomentSlide } from "@/components/site/hero-moment";
 import { IntroLoader, introGateScript } from "@/components/site/intro-loader";
 import { MorphStory, type Chapter } from "@/components/site/morph-story";
+import { TestimonialsBand } from "@/components/site/testimonials";
 import { VehicleCard } from "@/components/site/vehicle-card";
+import { getFeaturedTestimonials } from "@/lib/testimonials";
 import { activePromo, getAllVehicles, getCategoryTree, getFeaturedVehicles, getMomentVehicles, getStockSummary, keySpecs, stockLabel } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { getNav } from "@/lib/nav";
@@ -41,7 +43,7 @@ const FAQ: FaqItem[] = [
 ];
 
 export default async function HomePage() {
-  const [home, company, tree, featured, all, { sections }, moment, summary] = await Promise.all([
+  const [home, company, tree, featured, all, { sections }, moment, summary, reviews] = await Promise.all([
     getSetting("home_content"),
     getCompany(),
     getCategoryTree(),
@@ -50,6 +52,7 @@ export default async function HomePage() {
     getNav(),
     getMomentVehicles(),
     getStockSummary(),
+    getFeaturedTestimonials(6),
   ]);
   const article = sections.conseils
     ? await db.article.findFirst({ where: { published: true, publishedAt: { lte: new Date() } }, orderBy: { publishedAt: "desc" } })
@@ -212,6 +215,9 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+
+      {/* AVIS CLIENTS À LA UNE */}
+      <TestimonialsBand items={reviews} eyebrow="Ils roulent en Alsimat" title="Nos clients en parlent mieux que nous" />
 
       {/* CONSEILS + FAQ */}
       <section className="py-20 lg:py-28">

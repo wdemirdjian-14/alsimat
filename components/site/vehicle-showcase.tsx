@@ -18,7 +18,7 @@ import { VehicleCard } from "./vehicle-card";
 const delay = (ms: number) => ({ "--reveal-delay": `${ms}ms` }) as React.CSSProperties;
 
 /** Page produit « vitrine » : vidéo, chiffres animés, benne, batterie, personnalisation, fiche technique. */
-export function VehicleShowcase({ v, crumbs, related, phone }: { v: VehicleWithCats; crumbs: Crumb[]; related: VehicleWithCats[]; phone: string }) {
+export function VehicleShowcase({ v, crumbs, related, phone, children }: { v: VehicleWithCats; crumbs: Crumb[]; related: VehicleWithCats[]; phone: string; children?: React.ReactNode }) {
   const s = keySpecs(v);
   const specs = specsOf(v);
   const name = v.name.trim();
@@ -302,6 +302,8 @@ export function VehicleShowcase({ v, crumbs, related, phone }: { v: VehicleWithC
         <div className="lg:col-span-8"><Faq items={productFaq(v)} /></div>
       </section>
 
+
+      {children}
       {/* DEVIS */}
       <section id="devis" className="scroll-mt-24 bg-ink py-20 text-white lg:py-24">
         <div className="container-x grid gap-10 lg:grid-cols-12">
