@@ -35,6 +35,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
   const c = isNew ? null : await db.campaign.findUnique({ where: { id } });
   if (!isNew && !c) notFound();
   const sp = await searchParams;
+  const c0 = c;
   const tpl = !c ? CAMPAIGN_TEMPLATES.find((t) => t.key === sp.modele) : undefined;
   const audience = (c?.audience ?? {}) as Audience;
   const hasFilter = hasAudience(audience);
@@ -114,10 +115,11 @@ export default async function CampaignPage({ params, searchParams }: Props) {
               {cats.length > 0 && (
                 <div className="mb-5">
                   <span className="label">Catégories d'établissements</span>
+                  {!c0 && tpl?.categories && <p className="mb-2 text-xs text-brand-700">Pré-cochées selon le modèle : enregistrez pour voir le nombre de destinataires.</p>}
                   <div className="grid gap-1 sm:grid-cols-2">
                     {cats.map((c) => (
                       <label key={c.category} className="flex items-center gap-2 rounded-xl border border-ink/10 px-3 py-2 text-sm">
-                        <input type="checkbox" name="categories" value={c.category!} defaultChecked={audience.categories?.includes(c.category!)} className="accent-brand-500" />
+                        <input type="checkbox" name="categories" value={c.category!} defaultChecked={(c0 ? audience.categories : tpl?.categories)?.includes(c.category!)} className="accent-brand-500" />
                         <span className="flex-1">{categoryLabel(c.category)}</span> <span className="text-xs text-ink/50">{c._count}</span>
                       </label>
                     ))}

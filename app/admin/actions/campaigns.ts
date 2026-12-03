@@ -22,7 +22,7 @@ export async function saveCampaign(id: string | null, fd: FormData) {
     audience: {
       lists: list(fd, "lists"), segments: list(fd, "segments"), statuses: list(fd, "statuses"), tags: tagList(str(fd, "tags")), excludeTags: tagList(str(fd, "excludeTags")),
       categories: list(fd, "categories"), regions: list(fd, "regions"),
-      departments: (str(fd, "departments") ?? "").split(/[\s,;]+/).map((d) => d.trim().toUpperCase().padStart(2, "0")).filter((d) => /^(\d{2,3}|2A|2B)$/.test(d)),
+      departments: (str(fd, "departments") ?? "").split(/[\s,;]+/).filter(Boolean).map((d) => d.toUpperCase().padStart(2, "0")).filter((d) => /^(\d{2,3}|2A|2B)$/.test(d)),
       stars: list(fd, "stars").map(Number).filter((n) => n >= 1 && n <= 5),
     },
   };

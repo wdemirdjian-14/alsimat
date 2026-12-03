@@ -216,6 +216,20 @@ export default async function HomePage() {
         </section>
       )}
 
+      {/* CONVERSION LITHIUM (atelier) */}
+      <section className="container-x pt-20 lg:pt-28">
+        <Link href="/conversion-lithium" data-reveal className="group grid items-center gap-6 overflow-hidden rounded-[2rem] bg-[#ffe93b] p-6 text-[#1f23c9] sm:p-10 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <p className="text-xs font-bold tracking-[0.2em] uppercase">Déjà équipé d'une golfette ?</p>
+            <h2 className="mt-2 font-display text-4xl font-black italic sm:text-5xl">Elle rame, votre golfette&nbsp;?</h2>
+            <p className="mt-3 text-lg font-bold text-[#16184d]">Passez du plomb au lithium : batterie garantie 5 ans, 2 980 € HT*.</p>
+            <span className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1f23c9] px-6 py-3 font-bold text-white transition group-hover:bg-[#16184d]">Découvrir la conversion <ArrowRight className="h-4 w-4" aria-hidden /></span>
+            <p className="mt-4 text-xs text-[#16184d]/70">* Prix indicatif batterie 105 Ah / 51,2 V, chargeur 20 A, conversion en atelier, transport en sus.</p>
+          </div>
+          <Image src="/media/conversion-lithium-golfette-illustration.webp" alt="" width={1200} height={400} className="w-full transition duration-500 group-hover:translate-x-2 lg:col-span-5" />
+        </Link>
+      </section>
+
       {/* AVIS CLIENTS À LA UNE */}
       <TestimonialsBand items={reviews} eyebrow="Ils roulent en Alsimat" title="Nos clients en parlent mieux que nous" />
 

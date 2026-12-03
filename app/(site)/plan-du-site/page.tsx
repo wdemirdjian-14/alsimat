@@ -15,6 +15,7 @@ export default async function SitemapPage() {
       <ul>
         <li><Link href="/">Accueil</Link></li>
         {links.map((l) => <li key={l.href}><Link href={l.href}>{l.label}</Link></li>)}
+        <li><Link href="/conversion-lithium">Conversion lithium de golfette</Link></li>
       </ul>
       {tree.flatMap((c) => [c, ...c.children]).map((c) => (
         <section key={c.id}>

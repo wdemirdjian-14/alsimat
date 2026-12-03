@@ -36,7 +36,7 @@ export function Header({ categories, links, phone, phoneHref }: { categories: Na
   // (sauf si la page déclare un bandeau sombre, ex. la vitrine produit avec vidéo)
   const [darkHero, setDarkHero] = useState(false);
   useEffect(() => setDarkHero(!!document.querySelector("[data-dark-hero]")), [pathname]);
-  const lightTop = !darkHero && (/^\/(vehicules|occasion|conseils|realisations)\/.+/.test(pathname) || /^\/(mentions-legales|confidentialite|plan-du-site)$/.test(pathname));
+  const lightTop = !darkHero && (/^\/(vehicules|occasion|conseils|realisations)\/.+/.test(pathname) || /^\/(mentions-legales|confidentialite|plan-du-site|conversion-lithium)$/.test(pathname));
   const solid = scrolled || open || lightTop;
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 

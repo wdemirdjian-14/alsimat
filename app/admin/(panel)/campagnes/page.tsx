@@ -24,7 +24,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       <Card title="Partir d'un modèle prêt à envoyer" className="mb-8">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {CAMPAIGN_TEMPLATES.map((t) => (
-            <Link key={t.key} href={`/admin/campagnes/nouveau?modele=${t.key}`} className="rounded-2xl border border-ink/10 p-4 transition hover:border-brand-500 hover:bg-brand-50">
+            <Link key={t.key} href={`/admin/campagnes/nouveau?modele=${t.key}`} className={t.featured ? "rounded-2xl border-2 border-[#1f23c9] bg-[#ffe93b]/40 p-4 transition hover:bg-[#ffe93b]/70" : "rounded-2xl border border-ink/10 p-4 transition hover:border-brand-500 hover:bg-brand-50"}>
               <p className="font-semibold">{t.label}</p>
               <p className="mt-1 text-xs text-ink/55">{t.audience}</p>
               <p className="mt-2 text-xs text-brand-700">« {t.subject} »</p>

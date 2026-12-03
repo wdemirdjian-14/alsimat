@@ -22,6 +22,7 @@ export async function buildLlmsTxt(full: boolean) {
     ...(address ? [`- Adresse : ${address}`] : []),
     `- Devis gratuit : ${SITE_URL}/contact`,
     `- Service après-vente : ${SITE_URL}/sav`,
+    `- Conversion lithium de golfette (plomb → lithium, batterie garantie 5 ans, 2 980 € HT indicatif) : ${SITE_URL}/conversion-lithium`,
     "- Prix indiqués hors taxes (HT), version de base.",
     "",
   ];

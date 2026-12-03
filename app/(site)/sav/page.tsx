@@ -42,6 +42,12 @@ export default async function SavPage() {
           <InquiryForm type="sav" />
         </div>
       </section>
+      <section className="container-x pb-16">
+        <a href="/conversion-lithium" className="flex flex-col gap-3 rounded-3xl bg-[#ffe93b] p-6 text-[#1f23c9] sm:flex-row sm:items-center sm:justify-between sm:p-8">
+          <span><span className="block font-display text-2xl font-black italic">Elle rame, votre golfette ?</span><span className="font-semibold text-[#16184d]">Passez du plomb au lithium : batterie garantie 5 ans, conversion dans notre atelier.</span></span>
+          <span className="shrink-0 rounded-full bg-[#1f23c9] px-6 py-3 font-bold text-white">Conversion lithium →</span>
+        </a>
+      </section>
     </>
   );
 }

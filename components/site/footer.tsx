@@ -51,6 +51,7 @@ export function Footer({ company, categories, links, cookies }: { company: Compa
               </li>
             ))}
             <li><Link href="/sav" className="hover:text-brand-300">Service après-vente</Link></li>
+            <li><Link href="/conversion-lithium" className="hover:text-brand-300">Conversion lithium</Link></li>
           </ul>
         </div>
         <div className="lg:col-span-3">
