@@ -29,6 +29,7 @@ export async function Cockpit({ c, mk, confirm }: { c: Campaign; mk: Marketing; 
   const now = new Date();
   const a = (c.audience ?? {}) as Audience;
   const base = `/admin/campagnes/${c.id}`;
+  const interested = await db.campaignRecipient.count({ where: { campaignId: c.id, interestedAt: { not: null } } });
   const [planned, byStatus, opened, clicked, invalid, unsub, sentToday, excluded] = await Promise.all([
     plannedRecipients(c),
     db.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: c.id }, _count: true }),
@@ -135,8 +136,9 @@ export async function Cockpit({ c, mk, confirm }: { c: Campaign; mk: Marketing; 
           <span className="bg-brand-500" style={{ width: `${total ? (sent / total) * 100 : 0}%` }} />
           <span className="bg-red-400" style={{ width: `${total ? ((failed + ignored) / total) * 100 : 0}%` }} />
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {([
+            ["🔥 Intéressés", nf.format(interested), "interesses"],
             ["En attente", nf.format(waiting), "attente"],
             ["Lus", `${nf.format(opened)} · ${pct(opened, sent)}`, "lus"],
             ["Ont cliqué", `${nf.format(clicked)} · ${pct(clicked, sent)}`, "cliques"],

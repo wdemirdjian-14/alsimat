@@ -14,11 +14,13 @@ import { AddContacts } from "./add-contacts";
 import { Cockpit } from "./cockpit";
 import { CAMPAIGN_TEMPLATES } from "@/lib/campaign-templates";
 import { TestSend } from "./test-send";
+import { DEFAULT_FLYER, type Flyer } from "@/lib/email-template";
 import { getSetting } from "@/lib/settings";
 import type { Prisma } from "@prisma/client";
 
 const VIEWS: Record<string, { label: string; where: Prisma.CampaignRecipientWhereInput }> = {
   tous: { label: "Tous", where: {} },
+  interesses: { label: "🔥 Intéressés", where: { interestedAt: { not: null } } },
   lus: { label: "Lus", where: { openedAt: { not: null } } },
   cliques: { label: "Ont cliqué", where: { clickedAt: { not: null } } },
   nonlus: { label: "Non lus", where: { status: "envoye", openedAt: null, bouncedAt: null } },
@@ -54,6 +56,8 @@ export default async function CampaignPage({ params, searchParams }: Props) {
   const c0 = c;
   const tpl = !c ? CAMPAIGN_TEMPLATES.find((t) => t.key === sp.modele) : undefined;
   const audience = (c?.audience ?? {}) as Audience;
+  const layout = c?.layout ?? tpl?.layout ?? "standard";
+  const flyer = { ...DEFAULT_FLYER, ...((c?.flyer ?? tpl?.flyer ?? {}) as Flyer) };
   const hasFilter = hasAudience(audience);
   const editable = !c || ["brouillon", "pause", "programmee"].includes(c.status);
   const [cats, regions] = await Promise.all([
@@ -112,10 +116,33 @@ export default async function CampaignPage({ params, searchParams }: Props) {
           <fieldset disabled={!editable} className="space-y-6">
             <Card title="Message">
               <div className="grid gap-4">
+                <div>
+                  <span className="label">Mise en page</span>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {[["flyer", "⚡ Flyer", "Visuel, prix et téléphone en gros, bouton « Je suis intéressé ». Peu de texte."], ["standard", "✉️ Lettre", "Texte mis en forme, avec un bouton."]].map(([v, t, d]) => (
+                      <label key={v} className="flex cursor-pointer gap-3 rounded-xl border border-ink/10 p-3 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
+                        <input type="radio" name="layout" value={v} defaultChecked={layout === v} className="mt-1 accent-brand-500" />
+                        <span><span className="block font-semibold">{t}</span><span className="text-xs text-ink/55">{d}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
                 <Field label="Nom interne" name="name" defaultValue={c?.name ?? tpl?.name} required placeholder="Prospection campings – mars" />
                 <Field label="Objet de l'e-mail" name="subject" defaultValue={c?.subject ?? tpl?.subject} required placeholder="{{prenom}}, une golfette électrique pour votre site ?" hint="Court, personnel, sans MAJUSCULES ni « GRATUIT !!! » (filtres anti-spam)." />
                 <Field label="Texte d'aperçu" name="preheader" defaultValue={c?.preheader ?? tpl?.preheader} placeholder="Affiché après l'objet dans la boîte de réception" />
-                <TextArea label="Message" name="body" defaultValue={c?.body ?? tpl?.body ?? TEMPLATE} rows={16} required hint="Champs : {{prenom}} {{nom}} {{societe}} {{ville}} · ## Intertitre · - liste · **gras** · [lien](/vehicules/link-2-cargo)" />
+                <TextArea label={layout === "flyer" ? "Texte court (1 à 3 lignes, facultatif)" : "Message"} name="body" defaultValue={c?.body ?? tpl?.body ?? TEMPLATE} rows={layout === "flyer" ? 4 : 16} hint="Champs : {{prenom}} {{nom}} {{societe}} {{ville}} · ## Intertitre · - liste · **gras** · [lien](/vehicules/link-2-cargo)" />
+                <details open={layout === "flyer"} className="rounded-2xl border border-[#1f23c9]/30 bg-[#ffe93b]/20 p-4">
+                  <summary className="cursor-pointer font-semibold">Contenu du flyer (si mise en page Flyer)</summary>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    {([
+                      ["badge", "Gros badge (case bleu clair)"], ["badgeNote", "Sous le badge"],
+                      ["priceLabel", "Au-dessus du prix"], ["price", "Prix (en très gros)"], ["priceNote", "Sous le prix"],
+                      ["phone", "Téléphone (en très gros, cliquable)"], ["interestLabel", "Texte du bouton rouge"], ["interestTopic", "Objet de la demande créée"],
+                    ] as const).map(([k, label]) => <Field key={k} label={label} name={`f_${k}`} defaultValue={flyer[k]} />)}
+                    <TextArea className="sm:col-span-2" label="Mention en petit (astérisque)" name="f_footnote" defaultValue={flyer.footnote} rows={2} />
+                  </div>
+                  <p className="mt-3 text-xs text-ink/55">Le bouton « {flyer.interestLabel} » ouvre une page où le contact confirme en un clic : une demande de devis est créée et vous êtes prévenu. Le lien du bouton ci-dessous sert au lien « Voir tous les détails sur notre site ».</p>
+                </details>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Texte du bouton" name="ctaLabel" defaultValue={c?.ctaLabel ?? tpl?.ctaLabel ?? "Découvrir les modèles"} />
                   <Field label="Lien du bouton" name="ctaUrl" defaultValue={c?.ctaUrl ?? tpl?.ctaUrl ?? "/"} />
@@ -212,7 +239,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
           <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 text-sm">
             {Object.entries(VIEWS).map(([k, v]) => (
               <Link key={k} href={`/admin/campagnes/${c.id}?vue=${k}#suivi`} scroll={false}
-                className={`shrink-0 rounded-full px-3 py-1.5 font-medium ring-1 ${view === k ? "bg-ink text-white ring-ink" : (k === "invalides" || k === "desinscrits") && vc[k] ? "bg-red-50 text-red-700 ring-red-200" : "bg-white text-ink/70 ring-ink/10"}`}>
+                className={`shrink-0 rounded-full px-3 py-1.5 font-medium ring-1 ${view === k ? "bg-ink text-white ring-ink" : k === "interesses" && vc[k] ? "bg-brand-50 text-brand-800 ring-brand-300" : (k === "invalides" || k === "desinscrits") && vc[k] ? "bg-red-50 text-red-700 ring-red-200" : "bg-white text-ink/70 ring-ink/10"}`}>
                 {v.label} <span className="opacity-60">{vc[k] ?? 0}</span>
               </Link>
             ))}
@@ -229,7 +256,8 @@ export default async function CampaignPage({ params, searchParams }: Props) {
                         <span className="block truncate text-xs text-ink/50">{r.contact.email}{r.contact.city ? ` · ${r.contact.city}` : ""}</span>
                       </td>
                       <td className="p-2">
-                        {r.bouncedAt ? <Badge tone="red">Adresse invalide</Badge>
+                        {r.interestedAt ? <Badge tone="green">🔥 Intéressé</Badge>
+                          : r.bouncedAt ? <Badge tone="red">Adresse invalide</Badge>
                           : r.unsubscribedAt ? <Badge tone="red">{r.contact.doNotContact ? "Ne plus contacter" : "Désinscrit"}</Badge>
                           : r.clickedAt ? <Badge tone="green">Cliqué</Badge>
                           : r.openedAt ? <Badge tone="blue">Lu{r.opens > 1 ? ` ${r.opens}×` : ""}</Badge>

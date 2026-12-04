@@ -294,6 +294,10 @@ model Campaign {
   ctaLabel    String?
   ctaUrl      String?
   image       String?
+  /// Mise en page : "standard" (lettre) ou "flyer" (visuel, prix et téléphone en gros, bouton « Je suis intéressé »)
+  layout      String              @default("standard")
+  /// Contenu du flyer : { badge, badgeNote, priceLabel, price, priceNote, phone, footnote, interestLabel, interestTopic }
+  flyer       Json?
   /// Filtre des destinataires : { segments: [], statuses: [], tags: [], excludeTags: [] }
   audience    Json                @default("{}")
   status      String              @default("brouillon") // brouillon | programmee | envoi | envoyee | pause
@@ -324,6 +328,8 @@ model CampaignRecipient {
   clickedAt      DateTime?
   clicks         Int       @default(0)
   opens          Int       @default(0)
+  /// A cliqué « Je suis intéressé » et confirmé (une demande a été créée)
+  interestedAt   DateTime?
   bouncedAt      DateTime?
   unsubscribedAt DateTime?
 

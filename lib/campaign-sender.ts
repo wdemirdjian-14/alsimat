@@ -1,6 +1,7 @@
 import { audienceWhere, hasAudience, type Audience } from "./crm";
 import { db } from "./db";
-import { merge, renderEmail, unsubscribeUrl, oneClickUnsubscribeUrl } from "./email-template";
+import { campaignEmail } from "./campaign-email";
+import { oneClickUnsubscribeUrl } from "./email-template";
 import { sendRichMail } from "./mail";
 import { notifyAdmins } from "./push";
 import { classifySmtpError, markBounced } from "./bounces";
@@ -59,13 +60,10 @@ export async function processCampaigns() {
         report.skipped++;
         continue;
       }
-      const { html, text } = renderEmail({
-        subject: c.subject, preheader: c.preheader, body: c.body, image: c.image, ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl,
-        merge: { prenom: r.contact.firstName, nom: r.contact.lastName, societe: r.contact.company, ville: r.contact.city },
-        senderName: m.senderName, postalAddress: m.postalAddress, token: r.token, unsubscribe: unsubscribeUrl(r.token),
-      });
+      const vars = { prenom: r.contact.firstName, nom: r.contact.lastName, societe: r.contact.company, ville: r.contact.city };
+      const { html, text, subject } = campaignEmail(c, m, { token: r.token, vars });
       try {
-        await sendRichMail({ to: r.contact.email, subject: merge(c.subject, { prenom: r.contact.firstName, nom: r.contact.lastName, societe: r.contact.company, ville: r.contact.city }).replace(/^[\s,]+/, "").trim(), html, text, fromName: m.senderName, replyTo: m.replyTo, unsubscribeUrl: oneClickUnsubscribeUrl(r.token), marketing: true, token: r.token });
+        await sendRichMail({ to: r.contact.email, subject, html, text, fromName: m.senderName, replyTo: m.replyTo, unsubscribeUrl: oneClickUnsubscribeUrl(r.token), marketing: true, token: r.token });
         await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "envoye", sentAt: new Date() } });
         await db.contact.update({ where: { id: r.contactId }, data: { lastContactAt: new Date() } });
         report.sent++;

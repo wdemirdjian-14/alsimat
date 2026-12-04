@@ -6,7 +6,10 @@ import { addContactsToCampaign } from "@/lib/campaign-ops";
 import { materializeRecipients } from "@/lib/campaign-sender";
 import { hasAudience, type Audience } from "@/lib/crm";
 import { db } from "@/lib/db";
-import { merge, renderEmail } from "@/lib/email-template";
+import { campaignEmail } from "@/lib/campaign-email";
+import { DEFAULT_FLYER } from "@/lib/email-template";
+
+const FLYER_KEYS = Object.keys(DEFAULT_FLYER) as (keyof typeof DEFAULT_FLYER)[];
 import { sendRichMail } from "@/lib/mail";
 import { getSetting } from "@/lib/settings";
 import { str } from "./helpers";
@@ -16,10 +19,12 @@ const tagList = (v: string | null) => (v ?? "").split(/[,;]/).map((t) => t.trim(
 
 export async function saveCampaign(id: string | null, fd: FormData) {
   await requireAdmin();
-  const name = str(fd, "name"), subject = str(fd, "subject"), body = str(fd, "body");
-  if (!name || !subject || !body) throw new Error("Nom, objet et message sont obligatoires.");
+  const name = str(fd, "name"), subject = str(fd, "subject"), body = str(fd, "body") ?? "";
+  if (!name || !subject || (!body && str(fd, "layout") !== "flyer")) throw new Error("Nom, objet et message sont obligatoires.");
   const data = {
     name, subject, body, preheader: str(fd, "preheader"), ctaLabel: str(fd, "ctaLabel"), ctaUrl: str(fd, "ctaUrl"), image: str(fd, "image"),
+    layout: str(fd, "layout") === "flyer" ? "flyer" : "standard",
+    flyer: Object.fromEntries(FLYER_KEYS.map((k) => [k, str(fd, `f_${k}`) ?? ""])),
     audience: {
       lists: list(fd, "lists"), segments: list(fd, "segments"), statuses: list(fd, "statuses"), tags: tagList(str(fd, "tags")), excludeTags: tagList(str(fd, "excludeTags")),
       categories: list(fd, "categories"), regions: list(fd, "regions"),
@@ -40,12 +45,9 @@ export async function sendTest(id: string, _prev: string | null, fd: FormData): 
   const to = str(fd, "testEmail") || admin.email;
   const c = await db.campaign.findUniqueOrThrow({ where: { id } });
   const m = await getSetting("marketing");
-  const { html, text } = renderEmail({
-    subject: c.subject, preheader: c.preheader, body: c.body, image: c.image, ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl,
-    merge: { prenom: "Jean", nom: "Dupont", societe: "Camping des Pins", ville: "Orléans" }, senderName: m.senderName, postalAddress: m.postalAddress, unsubscribe: "#",
-  });
+  const { html, text, subject } = campaignEmail(c, m);
   try {
-    await sendRichMail({ to, subject: `[TEST] ${merge(c.subject, { prenom: "Jean", nom: "Dupont", societe: "Camping des Pins", ville: "Orléans" })}`, html, text, fromName: m.senderName, replyTo: m.replyTo, marketing: true });
+    await sendRichMail({ to, subject: `[TEST] ${subject}`, html, text, fromName: m.senderName, replyTo: m.replyTo, marketing: true });
     await db.campaign.update({ where: { id }, data: { testSentAt: new Date(), testSentTo: to } });
     return `ok:${to}`;
   } catch (e) {
@@ -80,7 +82,7 @@ export async function duplicateCampaign(id: string) {
   await requireAdmin();
   const c = await db.campaign.findUniqueOrThrow({ where: { id } });
   const copy = await db.campaign.create({
-    data: { name: `${c.name} (copie)`, subject: c.subject, preheader: c.preheader, body: c.body, ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl, image: c.image, audience: c.audience ?? {} },
+    data: { name: `${c.name} (copie)`, subject: c.subject, preheader: c.preheader, body: c.body, ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl, image: c.image, layout: c.layout, flyer: c.flyer ?? undefined, audience: c.audience ?? {} },
   });
   redirect(`/admin/campagnes/${copy.id}`);
 }
