@@ -85,3 +85,30 @@ export function estimateDays(m: Marketing, count: number, from = new Date()) {
 
 export const frDay = (ymd: string) =>
   new Date(`${ymd}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Prochaine ouverture de la plage d'envoi (null si elle est ouverte maintenant). */
+export function nextWindow(m: Marketing, now = new Date()) {
+  if (inSendingWindow(m, now)) return null;
+  const t = new Date(Math.ceil(now.getTime() / 3600_000) * 3600_000);
+  for (let i = 0; i < 24 * 9; i++, t.setTime(t.getTime() + 3600_000)) {
+    if (inSendingWindow(m, t)) return t;
+  }
+  return null;
+}
+
+/** Date (AAAA-MM-JJ) à laquelle `count` e-mails restants seront partis, compte tenu de ce qui est déjà parti aujourd'hui. */
+export function estimateEnd(m: Marketing, count: number, sentToday = 0, from = new Date()) {
+  if (count <= 0) return null;
+  let left = count;
+  const days = schedule(m, 400, from);
+  const today = parisParts(from).ymd;
+  for (const d of days) {
+    const room = d.ymd === today ? Math.max(0, d.cap - sentToday) : d.cap;
+    left -= room;
+    if (left <= 0) return d.ymd;
+  }
+  return null;
+}
+
+export const frDateTime = (d: Date) =>
+  d.toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });

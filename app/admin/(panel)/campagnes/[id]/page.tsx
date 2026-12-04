@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Copy, Pause, Rocket } from "lucide-react";
+import { Copy, Settings, X } from "lucide-react";
 import { DeleteButton, SubmitButton } from "@/components/admin/form-parts";
 import { ImageInput } from "@/components/admin/image-input";
 import { Badge, Card, Field, Notice, PageTitle, TextArea } from "@/components/admin/ui";
 import { audienceWhere, hasAudience, SEGMENTS, STATUSES, type Audience } from "@/lib/crm";
 import { categoryLabel } from "@/lib/categories";
 import { db } from "@/lib/db";
-import { deleteCampaign, duplicateCampaign, launchCampaign, pauseCampaign, saveCampaign, sendTest } from "../../../actions/campaigns";
-import { CAMPAIGN_STATUS } from "@/lib/campaign-labels";
+import { deleteCampaign, duplicateCampaign, saveCampaign, sendTest } from "../../../actions/campaigns";
+import { SendingSettings } from "@/components/admin/sending-settings";
+import { plannedRecipients } from "@/lib/campaign-ops";
+import { AddContacts } from "./add-contacts";
+import { Cockpit } from "./cockpit";
 import { CAMPAIGN_TEMPLATES } from "@/lib/campaign-templates";
 import { TestSend } from "./test-send";
-import { estimateDays } from "@/lib/send-rate";
 import { getSetting } from "@/lib/settings";
 import type { Prisma } from "@prisma/client";
 
@@ -26,7 +28,7 @@ const VIEWS: Record<string, { label: string; where: Prisma.CampaignRecipientWher
   echecs: { label: "Autres échecs", where: { status: "echec", bouncedAt: null } },
 };
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; modele?: string; err?: string; vue?: string; p?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; modele?: string; err?: string; vue?: string; p?: string; reglages?: string; lancer?: string; q?: string; ajout?: string }> };
 
 const TEMPLATE = `Bonjour {{prenom}},
 
@@ -59,19 +61,15 @@ export default async function CampaignPage({ params, searchParams }: Props) {
     db.contact.groupBy({ by: ["region"], where: { region: { not: null }, unsubscribed: false, bounced: false }, _count: true, orderBy: { region: "asc" } }),
   ]);
   const [reach, tags, stats, lists] = await Promise.all([
-    db.contact.count({ where: audienceWhere(audience) }),
+    c ? plannedRecipients(c).then((r) => r.total) : hasFilter ? db.contact.count({ where: audienceWhere(audience) }) : 0,
     db.$queryRaw<{ tag: string }[]>`SELECT DISTINCT unnest(tags) AS tag FROM "Contact" ORDER BY 1 LIMIT 60`,
     c ? db.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: c.id }, _count: true }) : [],
     db.contactList.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { members: { where: { contact: { unsubscribed: false, bounced: false } } } } } } }),
   ]);
   const view = VIEWS[sp.vue ?? ""] ? sp.vue! : "tous";
   const pageNo = Math.max(1, Number(sp.p) || 1);
-  const [opened, clicked, unsub, invalid, viewCounts, rows, mk] = c
+  const [viewCounts, rows, mk] = c
     ? await Promise.all([
-        db.campaignRecipient.count({ where: { campaignId: c.id, openedAt: { not: null } } }),
-        db.campaignRecipient.count({ where: { campaignId: c.id, clickedAt: { not: null } } }),
-        db.campaignRecipient.count({ where: { campaignId: c.id, unsubscribedAt: { not: null } } }),
-        db.campaignRecipient.count({ where: { campaignId: c.id, bouncedAt: { not: null } } }),
         Promise.all(Object.entries(VIEWS).map(async ([k, v]) => [k, await db.campaignRecipient.count({ where: { campaignId: c.id, ...v.where } })] as const)),
         db.campaignRecipient.findMany({
           where: { campaignId: c.id, ...VIEWS[view].where }, include: { contact: { select: { id: true, email: true, firstName: true, lastName: true, company: true, city: true, doNotContact: true } } },
@@ -79,35 +77,38 @@ export default async function CampaignPage({ params, searchParams }: Props) {
         }),
         getSetting("marketing"),
       ])
-    : [0, 0, 0, 0, [] as (readonly [string, number])[], [], await getSetting("marketing")];
+    : [[] as (readonly [string, number])[], [], await getSetting("marketing")];
   const vc = Object.fromEntries(viewCounts) as Record<string, number>;
   const fmt = (d?: Date | null) => (d ? d.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
   const sentCount = stats.find((s) => s.status === "envoye")?._count ?? 0;
   const pending = stats.find((s) => s.status === "attente")?._count ?? 0;
-    const pct = (a: number) => (sentCount ? `${Math.round((a / sentCount) * 100)} %` : "—");
 
   return (
     <>
-      <PageTitle title={c ? c.name : "Nouvelle campagne"} action={<Link href="/admin/campagnes" className="text-sm font-semibold text-brand-600">← Campagnes</Link>} />
+      <PageTitle title={c ? c.name : "Nouvelle campagne"} action={
+        <div className="flex items-center gap-3">
+          {c && <Link href={sp.reglages ? `/admin/campagnes/${c.id}` : `/admin/campagnes/${c.id}?reglages=1#reglages`} title="Paramètres d'envoi" aria-label="Paramètres d'envoi" className={`grid h-10 w-10 place-items-center rounded-full border transition ${sp.reglages ? "border-ink bg-ink text-white" : "border-ink/10 bg-white text-ink hover:border-brand-500 hover:text-brand-600"}`}><Settings className="h-5 w-5" /></Link>}
+          <Link href="/admin/campagnes" className="text-sm font-semibold text-brand-600">← Campagnes</Link>
+        </div>
+      } />
       <Notice ok={sp.ok} />
       {c?.status === "pause" && c.pauseReason && <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">⚠️ {c.pauseReason}. Baissez le nombre d'e-mails par heure dans <Link href="/admin/parametres#envoi" className="font-semibold underline">Paramètres</Link>, attendez quelques heures, puis relancez.</p>}
       {sp.err === "audience" && <p className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">Choisissez au moins une liste de diffusion (ou une catégorie, une région, un segment…) puis enregistrez avant de lancer : par sécurité, une campagne ne part jamais vers « tous les contacts ».</p>}
-      {c && (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {[
-            ["Statut", <Badge key="s" tone={CAMPAIGN_STATUS[c.status]?.tone}>{CAMPAIGN_STATUS[c.status]?.label}</Badge>],
-            ["Envoyés", `${sentCount}${pending ? ` (+${pending} en attente)` : ""}`],
-            ["Ouvertures", `${opened} · ${pct(opened)}`],
-            ["Clics", `${clicked} · ${pct(clicked)}`],
-            ["Désinscriptions", unsub],
-            ["Adresses invalides", invalid],
-          ].map(([k, v]) => (
-            <div key={k as string} className="rounded-2xl border border-ink/10 bg-white p-4"><p className="text-xs text-ink/55">{k}</p><div className="mt-1 font-display text-lg font-bold">{v}</div></div>
-          ))}
+      {c && sp.reglages && (
+        <div id="reglages" className="mb-6 scroll-mt-24 rounded-3xl border-2 border-ink/80 bg-white p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <p className="font-display text-lg font-bold">Paramètres d'envoi des campagnes</p>
+            <Link href={`/admin/campagnes/${c.id}`} aria-label="Fermer" className="grid h-9 w-9 place-items-center rounded-full hover:bg-sand"><X className="h-5 w-5" /></Link>
+          </div>
+          <p className="mb-4 text-sm text-ink/55">Ces réglages s'appliquent à toutes les campagnes (ils protègent la réputation de votre adresse d'envoi).</p>
+          <SendingSettings back={`/admin/campagnes/${c.id}`} />
         </div>
       )}
+      {c && <Cockpit c={c} mk={mk} confirm={!!sp.lancer} />}
       <div className="grid gap-6 lg:grid-cols-5">
-        <form action={saveCampaign.bind(null, c?.id ?? null)} className="space-y-6 lg:col-span-3">
+        <details open={editable} className="group min-w-0 lg:col-span-3">
+          <summary className={editable ? "hidden" : "mb-4 cursor-pointer rounded-2xl border border-ink/10 bg-white px-5 py-4 font-semibold"}>Voir le message et l'audience <span className="text-sm font-normal text-ink/50">(verrouillés pendant l'envoi : dupliquez la campagne pour modifier)</span></summary>
+        <form action={saveCampaign.bind(null, c?.id ?? null)} className="space-y-6">
           <fieldset disabled={!editable} className="space-y-6">
             <Card title="Message">
               <div className="grid gap-4">
@@ -122,7 +123,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
                 <div><span className="label">Image (facultatif)</span><ImageInput name="image" defaultValue={c?.image ? [c.image] : tpl?.image ? [tpl.image] : []} /></div>
               </div>
             </Card>
-            <Card title={`Destinataires · ${hasFilter ? `${reach} contact(s) ciblé(s)` : "aucune liste choisie"}`}>
+            <Card title={`Destinataires · ${reach ? `${reach} contact(s) prévu(s)` : "aucun pour l'instant"}`}>
               <p className="mb-4 text-sm text-ink/55">Cochez une ou plusieurs listes ou catégories (obligatoire pour lancer). Les désinscrits et adresses invalides sont toujours exclus. Enregistrez pour recalculer le nombre.</p>
               <div className="mb-5">
                 <span className="label">Listes de diffusion</span>
@@ -188,22 +189,13 @@ export default async function CampaignPage({ params, searchParams }: Props) {
             {editable && <SubmitButton />}
           </fieldset>
         </form>
+        </details>
 
         <div className="order-first space-y-6 lg:order-none lg:col-span-2">
           {c && (
             <>
-              <Card title="1. Envoi test"><TestSend action={sendTest.bind(null, c.id)} /></Card>
-              {editable && (
-                <Card title="2. Lancement">
-                  <form action={launchCampaign.bind(null, c.id)} className="space-y-3">
-                    <label className="block"><span className="label">Programmer (facultatif)</span><input type="datetime-local" name="scheduledAt" className="field" /></label>
-                    <p className="text-xs text-ink/55">Sans date : envoi immédiat, au rythme réglé dans Marketing & SEA (pour protéger votre réputation d'expéditeur).</p>
-                    <button className="btn-primary !py-2.5" disabled={!hasFilter}><Rocket className="h-4 w-4" /> {hasFilter ? `Lancer pour ${reach} contact(s)` : "Choisissez d'abord une liste"}</button>
-                    {hasFilter && reach > 0 && <p className="text-xs text-ink/55">Au rythme réglé ({mk.perHour}/heure{mk.warmup ? ", chauffe progressive" : ""}, {mk.weekdaysOnly ? "lun.–ven. " : ""}{mk.sendFrom}h–{mk.sendTo}h), l'envoi complet prendra environ {estimateDays(mk, reach)} jour(s) d'envoi. <Link href="/admin/parametres#envoi" className="underline">Modifier le rythme</Link></p>}
-                  </form>
-                </Card>
-              )}
-              {c.status === "envoi" && <form action={pauseCampaign.bind(null, c.id)}><button className="btn-ghost w-full justify-center !py-3 text-ink sm:w-auto"><Pause className="h-4 w-4" /> Mettre en pause</button></form>}
+              <Card title="Envoi test"><TestSend action={sendTest.bind(null, c.id)} /></Card>
+              <AddContacts c={c} q={sp.q} result={sp.ajout} />
               <div className="flex flex-wrap gap-3">
                 <form action={duplicateCampaign.bind(null, c.id)}><button className="btn-ghost !py-2.5 text-ink"><Copy className="h-4 w-4" /> Dupliquer</button></form>
                 <DeleteButton action={deleteCampaign.bind(null, c.id)} />
@@ -216,10 +208,10 @@ export default async function CampaignPage({ params, searchParams }: Props) {
         </div>
       </div>
       {c && sentCount + pending > 0 && (
-        <Card title="Suivi des destinataires" className="mt-6">
+        <div id="suivi" className="scroll-mt-24"><Card title="Suivi des destinataires" className="mt-6">
           <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 text-sm">
             {Object.entries(VIEWS).map(([k, v]) => (
-              <Link key={k} href={`/admin/campagnes/${c.id}?vue=${k}`} scroll={false}
+              <Link key={k} href={`/admin/campagnes/${c.id}?vue=${k}#suivi`} scroll={false}
                 className={`shrink-0 rounded-full px-3 py-1.5 font-medium ring-1 ${view === k ? "bg-ink text-white ring-ink" : (k === "invalides" || k === "desinscrits") && vc[k] ? "bg-red-50 text-red-700 ring-red-200" : "bg-white text-ink/70 ring-ink/10"}`}>
                 {v.label} <span className="opacity-60">{vc[k] ?? 0}</span>
               </Link>
@@ -264,7 +256,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
             </div>
           )}
           <p className="mt-4 text-xs text-ink/50">« Lu » = les images de l'e-mail ont été affichées. Certaines messageries (Apple Mail) les chargent automatiquement, d'autres (Outlook) les bloquent : c'est une bonne tendance, pas une mesure exacte. Les clics, eux, sont fiables.</p>
-        </Card>
+        </Card></div>
       )}
     </>
   );

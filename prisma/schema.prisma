@@ -298,6 +298,9 @@ model Campaign {
   audience    Json                @default("{}")
   status      String              @default("brouillon") // brouillon | programmee | envoi | envoyee | pause
   scheduledAt DateTime?
+  /// Dernier envoi test (vérification avant lancement)
+  testSentAt  DateTime?
+  testSentTo  String?
   /// Raison d'une mise en pause automatique (serveur d'envoi qui refuse les e-mails…)
   pauseReason String?
   startedAt   DateTime?

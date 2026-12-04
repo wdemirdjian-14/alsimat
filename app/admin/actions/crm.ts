@@ -91,6 +91,14 @@ export async function bulkAction(fd: FormData) {
     ids = (await db.contact.findMany({ where: contactWhere(filters), select: { id: true } })).map((c) => c.id);
   }
   if (!ids.length || !action) redirect(back);
+  if (action === "campaign") {
+    const campaignId = str(fd, "campaignId");
+    if (!campaignId) redirect(back);
+    const { addContactsToCampaign } = await import("@/lib/campaign-ops");
+    let added = 0;
+    for (const part of chunk(ids, 5000)) added += (await addContactsToCampaign(campaignId, part)).added;
+    redirect(`/admin/campagnes/${campaignId}?ajout=${added}-0-0#ajouter`);
+  }
   for (const part of chunk(ids, 5000)) {
     if (action === "delete") await db.contact.deleteMany({ where: { id: { in: part } } });
     if ((action === "list" || action === "unlist") && value) {

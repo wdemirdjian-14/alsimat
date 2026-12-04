@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Settings } from "lucide-react";
 import { Badge, Empty, NewButton, Notice, PageTitle } from "@/components/admin/ui";
 import { db } from "@/lib/db";
 import { CAMPAIGN_STATUS } from "@/lib/campaign-labels";
@@ -16,7 +17,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)} %` : "—");
   return (
     <>
-      <PageTitle title="Campagnes e-mail" subtitle="Prospection et information de vos contacts." action={<div className="flex flex-wrap gap-2"><Link href="/admin/emails" className="btn-ghost !py-2.5 text-ink">E-mail unique</Link><NewButton href="/admin/campagnes/nouveau" label="Nouvelle campagne" /></div>} />
+      <PageTitle title="Campagnes e-mail" subtitle="Prospection et information de vos contacts." action={<div className="flex flex-wrap gap-2"><Link href="/admin/parametres#envoi" title="Paramètres d'envoi" aria-label="Paramètres d'envoi" className="btn-ghost !px-3 !py-2.5 text-ink"><Settings className="h-4 w-4" /></Link><Link href="/admin/emails" className="btn-ghost !py-2.5 text-ink">E-mail unique</Link><NewButton href="/admin/campagnes/nouveau" label="Nouvelle campagne" /></div>} />
       <Notice ok={(await searchParams).ok} />
       {!marketingConfigured() && (
         <p className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">Aucun serveur d'envoi n'est configuré : les campagnes peuvent être préparées mais pas envoyées. Voir <strong>Marketing & SEA → Envoi des e-mails</strong>.</p>

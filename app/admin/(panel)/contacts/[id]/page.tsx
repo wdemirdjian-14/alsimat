@@ -8,8 +8,11 @@ import { Badge, Card, Field, Notice, PageTitle, Select, TextArea, Toggle } from 
 import { CONSENTS, SEGMENTS, STATUS, STATUSES } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { addActivity, deleteContact, saveContact, sendContactEmail, setContactLists } from "../../../actions/crm";
+import { addContactToCampaign } from "../../../actions/campaigns";
+import { CAMPAIGN_STATUS } from "@/lib/campaign-labels";
+import { OPEN_STATUSES } from "@/lib/campaign-ops";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; campagne?: string }> };
 
 
 export default async function ContactPage({ params, searchParams }: Props) {
@@ -27,14 +30,18 @@ export default async function ContactPage({ params, searchParams }: Props) {
         },
       });
   if (!isNew && !c) notFound();
-  const allLists = await db.contactList.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const [allLists, openCampaigns] = await Promise.all([
+    db.contactList.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.campaign.findMany({ where: { status: { in: OPEN_STATUSES } }, orderBy: { createdAt: "desc" }, take: 30, select: { id: true, name: true, status: true } }),
+  ]);
+  const sp = await searchParams;
   const name = c ? [c.firstName, c.lastName].filter(Boolean).join(" ") || c.email : "Nouveau contact";
 
   return (
     <>
       <PageTitle title={name} subtitle={c ? `${c.company ?? ""}${c.company ? " · " : ""}${c.email}` : undefined}
         action={<Link href="/admin/contacts" className="text-sm font-semibold text-brand-600">← Contacts</Link>} />
-      <Notice ok={(await searchParams).ok} />
+      <Notice ok={sp.ok} />
       {c && (
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <Badge tone={STATUS[c.status]?.tone}>{STATUS[c.status]?.label ?? c.status}</Badge>
@@ -99,6 +106,40 @@ export default async function ContactPage({ params, searchParams }: Props) {
                   {allLists.length > 0 && <SubmitButton label="Mettre à jour" />}
                 </form>
               </Card>
+              <div id="campagnes" className="scroll-mt-24">
+                <Card title="Campagnes">
+                  {sp.campagne && (
+                    <p className={`mb-3 rounded-xl px-3 py-2 text-sm ${sp.campagne === "ok" ? "bg-brand-50 text-brand-800" : "bg-amber-50 text-amber-900"}`}>
+                      {sp.campagne === "ok" ? "Contact ajouté à la campagne : il recevra l'e-mail au rythme d'envoi." : sp.campagne === "deja" ? "Ce contact fait déjà partie de cette campagne." : "Contact exclu : désinscrit, adresse invalide ou « ne plus contacter »."}
+                    </p>
+                  )}
+                  {c.recipients.length > 0 ? (
+                    <ul className="mb-4 space-y-2 text-sm">
+                      {c.recipients.map((r) => (
+                        <li key={r.id} className="flex justify-between gap-2">
+                          <Link href={`/admin/campagnes/${r.campaignId}`} className="min-w-0 truncate hover:text-brand-600">{r.campaign.name}</Link>
+                          <span className="shrink-0 text-xs text-ink/55">{r.bouncedAt ? "❌ adresse invalide" : r.unsubscribedAt ? "désinscrit" : r.clickedAt ? `✅ cliqué · lu le ${(r.openedAt ?? r.clickedAt).toLocaleDateString("fr-FR")}` : r.openedAt ? `👁 lu le ${r.openedAt.toLocaleDateString("fr-FR")}${r.opens > 1 ? ` (${r.opens}×)` : ""}` : r.status === "envoye" ? "envoyé, non lu" : r.status === "attente" ? "en attente d'envoi" : r.status}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mb-4 text-sm text-ink/55">N'a encore reçu aucune campagne.</p>}
+                  {c.unsubscribed || c.bounced || c.doNotContact ? (
+                    <p className="text-xs text-ink/55">Ce contact ne peut pas être ajouté à une campagne ({c.doNotContact ? "ne plus contacter" : c.bounced ? "adresse invalide" : "désinscrit"}).</p>
+                  ) : (() => {
+                    const inside = new Set(c.recipients.map((r) => r.campaignId));
+                    const choices = openCampaigns.filter((x) => !inside.has(x.id));
+                    return choices.length ? (
+                      <form action={addContactToCampaign.bind(null, c.id)} className="flex flex-wrap gap-2">
+                        <select name="campaignId" required defaultValue="" className="field min-w-0 flex-1 !py-2.5">
+                          <option value="" disabled>Choisir une campagne…</option>
+                          {choices.map((x) => <option key={x.id} value={x.id}>{x.name} · {CAMPAIGN_STATUS[x.status]?.label ?? x.status}</option>)}
+                        </select>
+                        <button className="btn-dark !py-2.5">Ajouter à la campagne</button>
+                      </form>
+                    ) : <p className="text-xs text-ink/55">Aucune autre campagne ouverte. <Link href="/admin/campagnes/nouveau" className="text-brand-600 underline">Créer une campagne</Link></p>;
+                  })()}
+                </Card>
+              </div>
               <Card title="Envoyer un e-mail">
                 <MailComposer action={sendContactEmail.bind(null, c.id)} disabled={c.bounced ? "Adresse invalide : envoi désactivé." : c.doNotContact ? "Ce contact a demandé à ne plus être contacté." : undefined} />
               </Card>
@@ -108,18 +149,6 @@ export default async function ContactPage({ params, searchParams }: Props) {
               <Card title={`Historique 360 (${c.activities.length})`}>
                 <div id="historique"><Timeline items={c.activities} linkInquiries /></div>
               </Card>
-              {c.recipients.length > 0 && (
-                <Card title="Campagnes reçues">
-                  <ul className="space-y-2 text-sm">
-                    {c.recipients.map((r) => (
-                      <li key={r.id} className="flex justify-between gap-2">
-                        <Link href={`/admin/campagnes/${r.campaignId}`} className="hover:text-brand-600">{r.campaign.name}</Link>
-                        <span className="shrink-0 text-xs text-ink/55">{r.bouncedAt ? "❌ adresse invalide" : r.unsubscribedAt ? "désinscrit" : r.clickedAt ? `✅ cliqué · lu le ${(r.openedAt ?? r.clickedAt).toLocaleDateString("fr-FR")}` : r.openedAt ? `👁 lu le ${r.openedAt.toLocaleDateString("fr-FR")}${r.opens > 1 ? ` (${r.opens}×)` : ""}` : r.status === "envoye" ? "envoyé, non lu" : r.status === "attente" ? "en attente" : r.status}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
-              )}
               {c.inquiries.length > 0 && (
                 <Card title="Demandes du site">
                   <ul className="space-y-2 text-sm">{c.inquiries.map((q) => <li key={q.id}><Link href={`/admin/demandes/${q.id}`} className="hover:text-brand-600">{q.type} · {q.vehicleRef ?? q.subject ?? "—"} · {q.createdAt.toLocaleDateString("fr-FR")}</Link></li>)}</ul>

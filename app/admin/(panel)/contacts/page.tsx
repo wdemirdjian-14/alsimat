@@ -6,6 +6,7 @@ import { categoryLabel, SIZES } from "@/lib/categories";
 import { contactWhere, MAIL_FILTERS, NO_CATEGORY, pickFilters, type ContactFilters } from "@/lib/contact-filters";
 import { SEGMENTS, STATUS, STATUSES } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { OPEN_STATUSES } from "@/lib/campaign-ops";
 import { cn } from "@/lib/utils";
 import { bulkAction } from "../../actions/crm";
 
@@ -33,6 +34,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
     db.contact.groupBy({ by: ["stars"], where: { stars: { not: null } }, _count: true, orderBy: { stars: "asc" } }),
     db.contact.count(),
   ]);
+  const openCampaigns = await db.campaign.findMany({ where: { status: { in: OPEN_STATUSES } }, orderBy: { createdAt: "desc" }, take: 30, select: { id: true, name: true } });
   const mailCounts = await Promise.all(Object.entries(MAIL_FILTERS).map(async ([k, f]) => ({ key: k, label: f.label, n: await db.contact.count({ where: f.where }) })));
   const qs = (patch: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ok: undefined, page: undefined, ...patch }).filter(([, v]) => v) as [string, string][]);
@@ -211,6 +213,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
             </select>
             <select name="action" className="field max-w-[13rem] !py-2" defaultValue="">
               <option value="" disabled>Action…</option>
+              <option value="campaign">Ajouter à une campagne →</option>
               <option value="list">Ajouter à la liste (nom)</option>
               <option value="unlist">Retirer de la liste (nom)</option>
               <option value="tag">Ajouter l'étiquette</option>
@@ -221,6 +224,12 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
               <option value="delete">Supprimer (contacts cochés)</option>
             </select>
             <input name="value" placeholder="nom de liste, étiquette, statut, catégorie…" className="field max-w-xs !py-2" />
+            {openCampaigns.length > 0 && (
+              <select name="campaignId" className="field max-w-[15rem] !py-2" defaultValue="" aria-label="Campagne">
+                <option value="">Campagne (si « Ajouter à une campagne »)…</option>
+                {openCampaigns.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            )}
             <button className="btn-dark !py-2">Appliquer</button>
           </div>
           <div className="overflow-x-auto rounded-2xl border border-ink/10 bg-white">

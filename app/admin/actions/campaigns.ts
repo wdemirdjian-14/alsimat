@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
+import { addContactsToCampaign } from "@/lib/campaign-ops";
 import { materializeRecipients } from "@/lib/campaign-sender";
 import { hasAudience, type Audience } from "@/lib/crm";
 import { db } from "@/lib/db";
@@ -45,6 +46,7 @@ export async function sendTest(id: string, _prev: string | null, fd: FormData): 
   });
   try {
     await sendRichMail({ to, subject: `[TEST] ${merge(c.subject, { prenom: "Jean", nom: "Dupont", societe: "Camping des Pins", ville: "Orléans" })}`, html, text, fromName: m.senderName, replyTo: m.replyTo, marketing: true });
+    await db.campaign.update({ where: { id }, data: { testSentAt: new Date(), testSentTo: to } });
     return `ok:${to}`;
   } catch (e) {
     return e instanceof Error ? e.message : "Échec de l'envoi.";
@@ -56,12 +58,13 @@ export async function launchCampaign(id: string, fd: FormData) {
   const c = await db.campaign.findUniqueOrThrow({ where: { id } });
   if (!["brouillon", "pause", "programmee"].includes(c.status)) redirect(`/admin/campagnes/${id}`);
   // Garde-fou : jamais d'envoi à « tous les contacts » par erreur.
-  if (!hasAudience((c.audience ?? {}) as Audience)) redirect(`/admin/campagnes/${id}?err=audience`);
+  if (!hasAudience((c.audience ?? {}) as Audience) && !(await db.campaignRecipient.count({ where: { campaignId: id } })))
+    redirect(`/admin/campagnes/${id}?err=audience`);
   const when = str(fd, "scheduledAt");
   if (when) {
     await db.campaign.update({ where: { id }, data: { status: "programmee", scheduledAt: new Date(when), pauseReason: null } });
   } else {
-    await materializeRecipients(id);
+    if (hasAudience((c.audience ?? {}) as Audience)) await materializeRecipients(id);
     await db.campaign.update({ where: { id }, data: { status: "envoi", startedAt: c.startedAt ?? new Date(), scheduledAt: null, pauseReason: null } });
   }
   redirect(`/admin/campagnes/${id}?ok=1`);
@@ -86,4 +89,38 @@ export async function deleteCampaign(id: string) {
   await requireAdmin();
   await db.campaign.delete({ where: { id } });
   redirect("/admin/campagnes?ok=1");
+}
+
+/** Ajoute à la campagne les contacts cochés dans la recherche de la page campagne. */
+export async function addToCampaign(id: string, fd: FormData) {
+  const admin = await requireAdmin();
+  const r = await addContactsToCampaign(id, fd.getAll("ids").map(String), admin.email);
+  redirect(`/admin/campagnes/${id}?ajout=${r.added}-${r.already}-${r.skipped}#ajouter`);
+}
+
+/** Depuis une fiche contact : ajoute ce contact à la campagne choisie. */
+export async function addContactToCampaign(contactId: string, fd: FormData) {
+  const admin = await requireAdmin();
+  const campaignId = str(fd, "campaignId");
+  if (!campaignId) redirect(`/admin/contacts/${contactId}`);
+  const r = await addContactsToCampaign(campaignId, [contactId], admin.email);
+  redirect(`/admin/contacts/${contactId}?campagne=${r.added ? "ok" : r.already ? "deja" : "exclu"}#campagnes`);
+}
+
+/** Ajoute à une campagne en cours les nouveaux contacts correspondant à son audience (ex. après un import). */
+export async function refreshAudience(id: string) {
+  await requireAdmin();
+  const c = await db.campaign.findUniqueOrThrow({ where: { id } });
+  const before = await db.campaignRecipient.count({ where: { campaignId: id } });
+  if (hasAudience((c.audience ?? {}) as Audience)) await materializeRecipients(id);
+  const added = (await db.campaignRecipient.count({ where: { campaignId: id } })) - before;
+  if (added && c.status === "envoyee") await db.campaign.update({ where: { id }, data: { status: "envoi", finishedAt: null } });
+  redirect(`/admin/campagnes/${id}?ajout=${added}-0-0#ajouter`);
+}
+
+/** Annule un départ programmé : la campagne redevient un brouillon. */
+export async function unscheduleCampaign(id: string) {
+  await requireAdmin();
+  await db.campaign.updateMany({ where: { id, status: "programmee" }, data: { status: "brouillon", scheduledAt: null } });
+  redirect(`/admin/campagnes/${id}?ok=1`);
 }

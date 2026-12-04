@@ -1,4 +1,4 @@
-import { audienceWhere, type Audience } from "./crm";
+import { audienceWhere, hasAudience, type Audience } from "./crm";
 import { db } from "./db";
 import { merge, renderEmail, unsubscribeUrl, oneClickUnsubscribeUrl } from "./email-template";
 import { sendRichMail } from "./mail";
@@ -10,6 +10,8 @@ import { getSetting, saveSetting } from "./settings";
 /** Prépare la liste des destinataires d'une campagne (à l'instant du lancement). */
 export async function materializeRecipients(campaignId: string) {
   const c = await db.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+  // Sans audience (contacts ajoutés un par un), on n'ajoute personne : jamais « tous les contacts ».
+  if (!hasAudience(c.audience as Audience)) return 0;
   const contacts = await db.contact.findMany({ where: audienceWhere(c.audience as Audience), select: { id: true } });
   await db.campaignRecipient.createMany({ data: contacts.map((x) => ({ campaignId, contactId: x.id })), skipDuplicates: true });
   return contacts.length;
