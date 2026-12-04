@@ -1,4 +1,5 @@
 import { SubmitButton } from "@/components/admin/form-parts";
+import { SendingSettings } from "@/components/admin/sending-settings";
 import { Card, Field, Notice, PageTitle, Toggle } from "@/components/admin/ui";
 import { getSetting } from "@/lib/settings";
 import { saveSettings } from "../../actions/content";
@@ -13,12 +14,14 @@ const LABELS: Record<string, string> = {
   notifyEmails: "Notifications des demandes : e-mails supplémentaires (séparés par des virgules)",
 };
 
-export default async function SettingsAdmin({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
+export default async function SettingsAdmin({ searchParams }: { searchParams: Promise<{ ok?: string; bounceErr?: string }> }) {
+  const sp = await searchParams;
   const [visibility, company] = await Promise.all([getSetting("visibility"), getSetting("company")]);
   return (
     <>
       <PageTitle title="Paramètres" />
-      <Notice ok={(await searchParams).ok} />
+      <Notice ok={sp.ok} />
+      {sp.bounceErr && <p className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">Lecture de la boîte mail impossible : {sp.bounceErr}</p>}
       <form action={saveSettings} className="space-y-8">
         <Card title="Rubriques du site">
           <p className="mb-4 text-sm text-ink/55">Une rubrique activée n'apparaît que si elle contient au moins un élément en ligne.</p>
@@ -40,6 +43,11 @@ export default async function SettingsAdmin({ searchParams }: { searchParams: Pr
         </Card>
         <SubmitButton />
       </form>
+      <div id="envoi" className="mt-8 scroll-mt-24">
+        <Card title="Envoi des e-mails : rythme, chauffe et adresses invalides">
+          <SendingSettings back="/admin/parametres" />
+        </Card>
+      </div>
     </>
   );
 }

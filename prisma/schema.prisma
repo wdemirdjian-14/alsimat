@@ -222,6 +222,12 @@ model Contact {
   unsubscribed   Boolean             @default(false)
   unsubscribedAt DateTime?
   bounced        Boolean             @default(false)
+  bouncedAt      DateTime?
+  /// Raison du rejet (ex. « 550 5.1.1 user unknown »)
+  bounceReason   String?
+  /// Ne plus être contacté du tout (e-mail, téléphone) : demande du contact
+  doNotContact   Boolean             @default(false)
+  doNotContactAt DateTime?
   lastContactAt  DateTime?
   activities     Activity[]
   inquiries      Inquiry[]
@@ -292,6 +298,8 @@ model Campaign {
   audience    Json                @default("{}")
   status      String              @default("brouillon") // brouillon | programmee | envoi | envoyee | pause
   scheduledAt DateTime?
+  /// Raison d'une mise en pause automatique (serveur d'envoi qui refuse les e-mails…)
+  pauseReason String?
   startedAt   DateTime?
   finishedAt  DateTime?
   recipients  CampaignRecipient[]
@@ -300,18 +308,21 @@ model Campaign {
 }
 
 model CampaignRecipient {
-  id         String    @id @default(cuid())
-  campaignId String
-  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  contactId  String
-  contact    Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  token      String    @unique @default(cuid())
-  status     String    @default("attente") // attente | envoye | echec | ignore
-  error      String?
-  sentAt     DateTime?
-  openedAt   DateTime?
-  clickedAt  DateTime?
-  clicks     Int       @default(0)
+  id             String    @id @default(cuid())
+  campaignId     String
+  campaign       Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  token          String    @unique @default(cuid())
+  status         String    @default("attente") // attente | envoye | echec | ignore
+  error          String?
+  sentAt         DateTime?
+  openedAt       DateTime?
+  clickedAt      DateTime?
+  clicks         Int       @default(0)
+  opens          Int       @default(0)
+  bouncedAt      DateTime?
+  unsubscribedAt DateTime?
 
   @@unique([campaignId, contactId])
   @@index([campaignId, status])

@@ -79,6 +79,7 @@ export function audienceWhere(a: Audience): Prisma.ContactWhereInput {
   return {
     unsubscribed: false,
     bounced: false,
+    doNotContact: false,
     ...(a.lists?.length ? { lists: { some: { listId: { in: a.lists } } } } : {}),
     ...(a.segments?.length ? { segment: { in: a.segments } } : {}),
     ...(a.statuses?.length ? { status: { in: a.statuses } } : {}),

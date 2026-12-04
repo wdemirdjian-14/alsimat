@@ -47,7 +47,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <Footer company={company} categories={categories} links={links} cookies={trackingOn} />
 
       {/* Barre d'action fixe sur mobile */}
-      <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-ink/5 bg-white/95 p-2 backdrop-blur lg:hidden">
+      <div className="mobile-cta fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-ink/5 bg-white/95 p-2 backdrop-blur lg:hidden">
         <a href={telHref(company.phone)} className="btn-ghost !py-2.5 text-ink">
           <Phone className="h-4 w-4" aria-hidden /> Appeler
         </a>

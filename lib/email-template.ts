@@ -78,7 +78,7 @@ ${img ? `<tr><td><a href="${esc(link(cta ?? SITE_URL))}"><img src="${esc(img)}" 
 ${cta && o.ctaLabel ? `<tr><td style="padding:4px 28px 30px"><a href="${esc(link(cta))}" style="display:inline-block;background:#46a584;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:999px">${esc(o.ctaLabel)}</a></td></tr>` : ""}
 <tr><td style="padding:20px 28px;background:#f5f3ee;font-size:12px;color:#7a8a86">
 ${esc(o.senderName)} · golfettes et véhicules électriques · <a href="${esc(link(SITE_URL))}" style="color:#2a6d57">alsimat.com</a>${o.postalAddress ? `<br>${esc(o.postalAddress)}` : ""}
-${o.unsubscribe ? `<br><br>Vous recevez cet e-mail en tant que professionnel susceptible d'être intéressé par nos véhicules. <a href="${esc(o.unsubscribe)}" style="color:#7a8a86">Se désinscrire</a>` : ""}
+${o.unsubscribe ? `<br><br>Vous recevez cet e-mail en tant que professionnel susceptible d'être intéressé par nos véhicules. <br><a href="${esc(o.unsubscribe)}" style="color:#2a6d57;font-weight:bold">Se désinscrire</a> · <a href="${esc(o.unsubscribe)}" style="color:#7a8a86">Ne plus être contacté</a>` : ""}
 </td></tr></table></td></tr></table>
 ${o.token ? `<img src="${SITE_URL}/api/m/o/${o.token}" width="1" height="1" alt="" style="display:block">` : ""}
 </body></html>`;
@@ -86,7 +86,7 @@ ${o.token ? `<img src="${SITE_URL}/api/m/o/${o.token}" width="1" height="1" alt=
     body.replace(/\*\*/g, "").replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)").replace(/^## /gm, ""),
     cta && o.ctaLabel ? `${o.ctaLabel} : ${cta}` : "",
     `--\n${o.senderName} – ${SITE_URL}${o.postalAddress ? `\n${o.postalAddress}` : ""}`,
-    o.unsubscribe ? `Se désinscrire : ${o.unsubscribe}` : "",
+    o.unsubscribe ? `Se désinscrire ou ne plus être contacté : ${o.unsubscribe}` : "",
   ].filter(Boolean).join("\n\n");
   return { html, text };
 }

@@ -3,7 +3,9 @@ import { db } from "./db";
 import { merge, renderEmail, unsubscribeUrl, oneClickUnsubscribeUrl } from "./email-template";
 import { sendRichMail } from "./mail";
 import { notifyAdmins } from "./push";
-import { getSetting } from "./settings";
+import { classifySmtpError, markBounced } from "./bounces";
+import { dailyCap, inSendingWindow, parisParts, startOfParisDay } from "./send-rate";
+import { getSetting, saveSetting } from "./settings";
 
 /** Prépare la liste des destinataires d'une campagne (à l'instant du lancement). */
 export async function materializeRecipients(campaignId: string) {
@@ -15,7 +17,9 @@ export async function materializeRecipients(campaignId: string) {
 
 /**
  * Appelé chaque minute par le cron du serveur : lance les campagnes programmées,
- * puis envoie un lot d'e-mails en respectant le débit par minute et le plafond quotidien.
+ * puis envoie un lot d'e-mails en respectant la plage d'envoi, le plafond horaire et le plafond
+ * du jour (chauffe progressive). Si le serveur refuse les envois (réputation, débit), la campagne
+ * est mise en pause et les administrateurs sont prévenus.
  */
 export async function processCampaigns() {
   const now = new Date();
@@ -25,14 +29,20 @@ export async function processCampaigns() {
   }
 
   const m = await getSetting("marketing");
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
-  const sentToday = await db.campaignRecipient.count({ where: { sentAt: { gte: startOfDay } } });
-  let budget = Math.max(0, Math.min(m.perMinute, m.dailyLimit - sentToday));
-  const report = { sent: 0, failed: 0, skipped: 0, remainingToday: m.dailyLimit - sentToday };
+  const active = await db.campaign.count({ where: { status: "envoi" } });
+  const sentToday = await db.campaignRecipient.count({ where: { sentAt: { gte: startOfParisDay(now) } } });
+  const cap = dailyCap(m, now);
+  const report = { sent: 0, failed: 0, invalid: 0, skipped: 0, sentToday, capToday: cap, paused: "" };
+  if (!active) return report;
+  if (!inSendingWindow(m, now)) return { ...report, paused: "hors plage d'envoi" };
+  const sentLastHour = await db.campaignRecipient.count({ where: { sentAt: { gte: new Date(now.getTime() - 3600_000) } } });
+  // Envoi lissé : au plus perHour/60 par minute (arrondi supérieur), sans dépasser l'heure ni le jour.
+  let budget = Math.max(0, Math.min(Math.ceil(m.perHour / 60), m.perHour - sentLastHour, cap - sentToday));
+  if (budget > 0 && m.warmup && !m.warmupStartedAt) await saveSetting("marketing", { ...m, warmupStartedAt: parisParts(now).ymd });
+  let stop = false;
 
   for (const c of await db.campaign.findMany({ where: { status: "envoi" }, orderBy: { startedAt: "asc" } })) {
-    if (budget <= 0) break;
+    if (budget <= 0 || stop) break;
     const batch = await db.campaignRecipient.findMany({ where: { campaignId: c.id, status: "attente" }, include: { contact: true }, take: budget });
     if (!batch.length) {
       await db.campaign.update({ where: { id: c.id }, data: { status: "envoyee", finishedAt: now } });
@@ -41,7 +51,8 @@ export async function processCampaigns() {
       continue;
     }
     for (const r of batch) {
-      if (r.contact.unsubscribed || r.contact.bounced) {
+      if (stop) break;
+      if (r.contact.unsubscribed || r.contact.bounced || r.contact.doNotContact) {
         await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "ignore" } });
         report.skipped++;
         continue;
@@ -52,16 +63,31 @@ export async function processCampaigns() {
         senderName: m.senderName, postalAddress: m.postalAddress, token: r.token, unsubscribe: unsubscribeUrl(r.token),
       });
       try {
-        await sendRichMail({ to: r.contact.email, subject: merge(c.subject, { prenom: r.contact.firstName, nom: r.contact.lastName, societe: r.contact.company, ville: r.contact.city }).replace(/^[\s,]+/, "").trim(), html, text, fromName: m.senderName, replyTo: m.replyTo, unsubscribeUrl: oneClickUnsubscribeUrl(r.token), marketing: true });
+        await sendRichMail({ to: r.contact.email, subject: merge(c.subject, { prenom: r.contact.firstName, nom: r.contact.lastName, societe: r.contact.company, ville: r.contact.city }).replace(/^[\s,]+/, "").trim(), html, text, fromName: m.senderName, replyTo: m.replyTo, unsubscribeUrl: oneClickUnsubscribeUrl(r.token), marketing: true, token: r.token });
         await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "envoye", sentAt: new Date() } });
         await db.contact.update({ where: { id: r.contactId }, data: { lastContactAt: new Date() } });
         report.sent++;
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        const hardBounce = /5\d\d|user unknown|does not exist|no such user|mailbox unavailable/i.test(msg);
-        await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "echec", error: msg.slice(0, 300) } });
-        if (hardBounce) await db.contact.update({ where: { id: r.contactId }, data: { bounced: true } });
-        report.failed++;
+        const { verdict, reason } = classifySmtpError(e);
+        if (verdict === "invalid") {
+          await markBounced(r.contactId, reason, r.id);
+          report.invalid++;
+        } else if (verdict === "blocked") {
+          // Le serveur refuse nos envois : on arrête tout pour protéger la réputation de l'adresse.
+          await db.campaign.updateMany({ where: { status: "envoi" }, data: { status: "pause", pauseReason: `Envoi suspendu automatiquement le ${new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris" })} : le serveur refuse les e-mails (${reason.slice(0, 200)})` } });
+          await notifyAdmins("campagnes", { title: `⚠️ Envoi suspendu · ${c.name}`, body: `Le serveur d'envoi refuse les e-mails (${reason.slice(0, 120)}). Réduisez le rythme dans Marketing & SEA avant de reprendre.`, url: `/admin/campagnes/${c.id}`, tag: `campagne-${c.id}-bloque` }).catch(() => {});
+          report.paused = reason;
+          stop = true;
+          break;
+        } else if (verdict === "temporary") {
+          // Réessayé au prochain passage (l'e-mail reste en attente).
+          report.paused = reason;
+          stop = true;
+          break;
+        } else {
+          await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "echec", error: reason } });
+          report.failed++;
+        }
       }
       budget--;
     }

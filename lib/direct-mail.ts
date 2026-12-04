@@ -31,6 +31,11 @@ export async function sendDirectEmail(o: { fd: FormData; author: string; contact
   if (cc && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(cc)) return "Adresse en copie invalide.";
   const c = await db.contact.findUniqueOrThrow({ where: { id: o.contactId } });
   if (c.bounced) return "Adresse marquée invalide : envoi impossible.";
+  if (c.doNotContact) {
+    // Droit d'opposition : seule une réponse à une demande envoyée APRÈS l'opposition reste possible.
+    const q = o.inquiryId ? await db.inquiry.findUnique({ where: { id: o.inquiryId }, select: { createdAt: true } }) : null;
+    if (!q || (c.doNotContactAt && q.createdAt < c.doNotContactAt)) return "Ce contact a demandé à ne plus être contacté : envoi bloqué.";
+  }
   let attachments: string[];
   try {
     attachments = await saveAttachments(files(o.fd));

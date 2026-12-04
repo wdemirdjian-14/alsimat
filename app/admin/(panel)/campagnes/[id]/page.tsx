@@ -11,8 +11,22 @@ import { deleteCampaign, duplicateCampaign, launchCampaign, pauseCampaign, saveC
 import { CAMPAIGN_STATUS } from "@/lib/campaign-labels";
 import { CAMPAIGN_TEMPLATES } from "@/lib/campaign-templates";
 import { TestSend } from "./test-send";
+import { estimateDays } from "@/lib/send-rate";
+import { getSetting } from "@/lib/settings";
+import type { Prisma } from "@prisma/client";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; modele?: string; err?: string }> };
+const VIEWS: Record<string, { label: string; where: Prisma.CampaignRecipientWhereInput }> = {
+  tous: { label: "Tous", where: {} },
+  lus: { label: "Lus", where: { openedAt: { not: null } } },
+  cliques: { label: "Ont cliqué", where: { clickedAt: { not: null } } },
+  nonlus: { label: "Non lus", where: { status: "envoye", openedAt: null, bouncedAt: null } },
+  invalides: { label: "Adresses invalides", where: { bouncedAt: { not: null } } },
+  desinscrits: { label: "Désinscrits", where: { unsubscribedAt: { not: null } } },
+  attente: { label: "En attente", where: { status: "attente" } },
+  echecs: { label: "Autres échecs", where: { status: "echec", bouncedAt: null } },
+};
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; modele?: string; err?: string; vue?: string; p?: string }> };
 
 const TEMPLATE = `Bonjour {{prenom}},
 
@@ -50,22 +64,33 @@ export default async function CampaignPage({ params, searchParams }: Props) {
     c ? db.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: c.id }, _count: true }) : [],
     db.contactList.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { members: { where: { contact: { unsubscribed: false, bounced: false } } } } } } }),
   ]);
-  const [opened, clicked, unsub] = c
+  const view = VIEWS[sp.vue ?? ""] ? sp.vue! : "tous";
+  const pageNo = Math.max(1, Number(sp.p) || 1);
+  const [opened, clicked, unsub, invalid, viewCounts, rows, mk] = c
     ? await Promise.all([
         db.campaignRecipient.count({ where: { campaignId: c.id, openedAt: { not: null } } }),
         db.campaignRecipient.count({ where: { campaignId: c.id, clickedAt: { not: null } } }),
-        db.activity.count({ where: { type: "campagne", title: "Désinscription des e-mails", content: { contains: c.name } } }),
+        db.campaignRecipient.count({ where: { campaignId: c.id, unsubscribedAt: { not: null } } }),
+        db.campaignRecipient.count({ where: { campaignId: c.id, bouncedAt: { not: null } } }),
+        Promise.all(Object.entries(VIEWS).map(async ([k, v]) => [k, await db.campaignRecipient.count({ where: { campaignId: c.id, ...v.where } })] as const)),
+        db.campaignRecipient.findMany({
+          where: { campaignId: c.id, ...VIEWS[view].where }, include: { contact: { select: { id: true, email: true, firstName: true, lastName: true, company: true, city: true, doNotContact: true } } },
+          orderBy: [{ clickedAt: { sort: "desc", nulls: "last" } }, { openedAt: { sort: "desc", nulls: "last" } }, { sentAt: { sort: "desc", nulls: "last" } }], take: 50, skip: (pageNo - 1) * 50,
+        }),
+        getSetting("marketing"),
       ])
-    : [0, 0, 0];
+    : [0, 0, 0, 0, [] as (readonly [string, number])[], [], await getSetting("marketing")];
+  const vc = Object.fromEntries(viewCounts) as Record<string, number>;
+  const fmt = (d?: Date | null) => (d ? d.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
   const sentCount = stats.find((s) => s.status === "envoye")?._count ?? 0;
   const pending = stats.find((s) => s.status === "attente")?._count ?? 0;
-  const failed = stats.find((s) => s.status === "echec")?._count ?? 0;
-  const pct = (a: number) => (sentCount ? `${Math.round((a / sentCount) * 100)} %` : "—");
+    const pct = (a: number) => (sentCount ? `${Math.round((a / sentCount) * 100)} %` : "—");
 
   return (
     <>
       <PageTitle title={c ? c.name : "Nouvelle campagne"} action={<Link href="/admin/campagnes" className="text-sm font-semibold text-brand-600">← Campagnes</Link>} />
       <Notice ok={sp.ok} />
+      {c?.status === "pause" && c.pauseReason && <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">⚠️ {c.pauseReason}. Baissez le nombre d'e-mails par heure dans <Link href="/admin/parametres#envoi" className="font-semibold underline">Paramètres</Link>, attendez quelques heures, puis relancez.</p>}
       {sp.err === "audience" && <p className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">Choisissez au moins une liste de diffusion (ou une catégorie, une région, un segment…) puis enregistrez avant de lancer : par sécurité, une campagne ne part jamais vers « tous les contacts ».</p>}
       {c && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -75,7 +100,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
             ["Ouvertures", `${opened} · ${pct(opened)}`],
             ["Clics", `${clicked} · ${pct(clicked)}`],
             ["Désinscriptions", unsub],
-            ["Échecs", failed],
+            ["Adresses invalides", invalid],
           ].map(([k, v]) => (
             <div key={k as string} className="rounded-2xl border border-ink/10 bg-white p-4"><p className="text-xs text-ink/55">{k}</p><div className="mt-1 font-display text-lg font-bold">{v}</div></div>
           ))}
@@ -174,7 +199,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
                     <label className="block"><span className="label">Programmer (facultatif)</span><input type="datetime-local" name="scheduledAt" className="field" /></label>
                     <p className="text-xs text-ink/55">Sans date : envoi immédiat, au rythme réglé dans Marketing & SEA (pour protéger votre réputation d'expéditeur).</p>
                     <button className="btn-primary !py-2.5" disabled={!hasFilter}><Rocket className="h-4 w-4" /> {hasFilter ? `Lancer pour ${reach} contact(s)` : "Choisissez d'abord une liste"}</button>
-                    {hasFilter && reach > 0 && <p className="text-xs text-ink/55">Au rythme réglé, l'envoi complet prendra environ {Math.ceil(reach / 300)} jour(s) (plafond quotidien).</p>}
+                    {hasFilter && reach > 0 && <p className="text-xs text-ink/55">Au rythme réglé ({mk.perHour}/heure{mk.warmup ? ", chauffe progressive" : ""}, {mk.weekdaysOnly ? "lun.–ven. " : ""}{mk.sendFrom}h–{mk.sendTo}h), l'envoi complet prendra environ {estimateDays(mk, reach)} jour(s) d'envoi. <Link href="/admin/parametres#envoi" className="underline">Modifier le rythme</Link></p>}
                   </form>
                 </Card>
               )}
@@ -190,6 +215,57 @@ export default async function CampaignPage({ params, searchParams }: Props) {
           )}
         </div>
       </div>
+      {c && sentCount + pending > 0 && (
+        <Card title="Suivi des destinataires" className="mt-6">
+          <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 text-sm">
+            {Object.entries(VIEWS).map(([k, v]) => (
+              <Link key={k} href={`/admin/campagnes/${c.id}?vue=${k}`} scroll={false}
+                className={`shrink-0 rounded-full px-3 py-1.5 font-medium ring-1 ${view === k ? "bg-ink text-white ring-ink" : (k === "invalides" || k === "desinscrits") && vc[k] ? "bg-red-50 text-red-700 ring-red-200" : "bg-white text-ink/70 ring-ink/10"}`}>
+                {v.label} <span className="opacity-60">{vc[k] ?? 0}</span>
+              </Link>
+            ))}
+          </div>
+          {rows.length ? (
+            <div className="-mx-4 overflow-x-auto sm:mx-0">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-ink/55 uppercase"><tr><th className="p-2">Destinataire</th><th className="p-2">Statut</th><th className="hidden p-2 sm:table-cell">Envoyé</th><th className="hidden p-2 sm:table-cell">Lu</th><th className="hidden p-2 md:table-cell">Clics</th></tr></thead>
+                <tbody className="divide-y divide-ink/5">
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="max-w-[55vw] p-2 sm:max-w-none">
+                        <Link href={`/admin/contacts/${r.contact.id}`} className="block truncate font-semibold hover:text-brand-600">{r.contact.company || [r.contact.firstName, r.contact.lastName].filter(Boolean).join(" ") || r.contact.email}</Link>
+                        <span className="block truncate text-xs text-ink/50">{r.contact.email}{r.contact.city ? ` · ${r.contact.city}` : ""}</span>
+                      </td>
+                      <td className="p-2">
+                        {r.bouncedAt ? <Badge tone="red">Adresse invalide</Badge>
+                          : r.unsubscribedAt ? <Badge tone="red">{r.contact.doNotContact ? "Ne plus contacter" : "Désinscrit"}</Badge>
+                          : r.clickedAt ? <Badge tone="green">Cliqué</Badge>
+                          : r.openedAt ? <Badge tone="blue">Lu{r.opens > 1 ? ` ${r.opens}×` : ""}</Badge>
+                          : r.status === "envoye" ? <Badge>Non lu</Badge>
+                          : r.status === "attente" ? <Badge tone="amber">En attente</Badge>
+                          : r.status === "ignore" ? <Badge>Ignoré</Badge>
+                          : <Badge tone="red">Échec</Badge>}
+                        {(r.bouncedAt || r.status === "echec") && r.error && <span className="mt-1 block max-w-xs truncate text-xs text-ink/45" title={r.error}>{r.error}</span>}
+                      </td>
+                      <td className="hidden p-2 text-xs whitespace-nowrap text-ink/55 sm:table-cell">{fmt(r.sentAt)}</td>
+                      <td className="hidden p-2 text-xs whitespace-nowrap text-ink/55 sm:table-cell">{fmt(r.openedAt)}</td>
+                      <td className="hidden p-2 text-xs text-ink/55 md:table-cell">{r.clicks || ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="text-sm text-ink/55">Aucun destinataire dans cette vue.</p>}
+          {(vc[view] ?? 0) > 50 && (
+            <div className="mt-4 flex items-center justify-between text-sm">
+              {pageNo > 1 ? <Link href={`/admin/campagnes/${c.id}?vue=${view}&p=${pageNo - 1}`} scroll={false} className="font-semibold text-brand-600">← Précédents</Link> : <span />}
+              <span className="text-ink/50">{(pageNo - 1) * 50 + 1}–{Math.min(pageNo * 50, vc[view])} sur {vc[view]}</span>
+              {pageNo * 50 < vc[view] ? <Link href={`/admin/campagnes/${c.id}?vue=${view}&p=${pageNo + 1}`} scroll={false} className="font-semibold text-brand-600">Suivants →</Link> : <span />}
+            </div>
+          )}
+          <p className="mt-4 text-xs text-ink/50">« Lu » = les images de l'e-mail ont été affichées. Certaines messageries (Apple Mail) les chargent automatiquement, d'autres (Outlook) les bloquent : c'est une bonne tendance, pas une mesure exacte. Les clics, eux, sont fiables.</p>
+        </Card>
+      )}
     </>
   );
 }

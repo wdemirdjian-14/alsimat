@@ -3,7 +3,7 @@ import { Download, KanbanSquare, List, SlidersHorizontal, Upload, X } from "luci
 import { SelectAll, StatusSelect } from "@/components/admin/crm-client";
 import { Badge, Empty, NewButton, Notice, PageTitle } from "@/components/admin/ui";
 import { categoryLabel, SIZES } from "@/lib/categories";
-import { contactWhere, NO_CATEGORY, pickFilters, type ContactFilters } from "@/lib/contact-filters";
+import { contactWhere, MAIL_FILTERS, NO_CATEGORY, pickFilters, type ContactFilters } from "@/lib/contact-filters";
 import { SEGMENTS, STATUS, STATUSES } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
     db.contact.groupBy({ by: ["stars"], where: { stars: { not: null } }, _count: true, orderBy: { stars: "asc" } }),
     db.contact.count(),
   ]);
+  const mailCounts = await Promise.all(Object.entries(MAIL_FILTERS).map(async ([k, f]) => ({ key: k, label: f.label, n: await db.contact.count({ where: f.where }) })));
   const qs = (patch: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ok: undefined, page: undefined, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/admin/contacts${p.size ? `?${p}` : ""}`;
@@ -55,6 +56,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
     ...(sp.status ? [["status", STATUS[sp.status]?.label ?? sp.status] as [keyof SP, string]] : []),
     ...(sp.tel ? [["tel", "Avec téléphone"] as [keyof SP, string]] : []),
     ...(sp.reach ? [["reach", "Joignables par e-mail"] as [keyof SP, string]] : []),
+    ...(sp.mail && MAIL_FILTERS[sp.mail] ? [["mail", MAIL_FILTERS[sp.mail].label] as [keyof SP, string]] : []),
   ];
   const advanced = active.filter(([k]) => k !== "q" && k !== "status").length;
   const exportQs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString();
@@ -87,6 +89,21 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           })}
         </div>
       )}
+
+      {/* Suivi des e-mails : lus, désinscrits, ne plus contacter, adresses invalides */}
+      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Suivi des e-mails">
+        <span className="shrink-0 self-center text-xs font-semibold text-ink/50 uppercase">Suivi e-mail</span>
+        {mailCounts.map((m) => {
+          const on = sp.mail === m.key;
+          const warn = m.key === "optout" || m.key === "invalides";
+          return (
+            <Link key={m.key} href={qs({ mail: on ? undefined : m.key })} aria-pressed={on}
+              className={cn("shrink-0 rounded-full px-3 py-1.5 font-medium ring-1 transition", on ? (warn ? "bg-red-600 text-white ring-red-600" : "bg-ink text-white ring-ink") : warn && m.n ? "bg-red-50 text-red-700 ring-red-200 hover:ring-red-400" : "bg-white text-ink/70 ring-ink/10 hover:ring-ink/30")}>
+              {on && "✓ "}{m.label} <span className="opacity-60">{nf.format(m.n)}</span>
+            </Link>
+          );
+        })}
+      </div>
 
       {/* Pipeline résumé (selon les filtres en cours) */}
       <div className="-mx-4 mb-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-6">
@@ -149,7 +166,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           </div>
           <div className="mt-3 flex gap-2">
             <button className="btn-primary !py-2">Appliquer les filtres</button>
-            <Link href={qs({ q: undefined, region: undefined, dep: undefined, stars: undefined, size: undefined, list: undefined, segment: undefined, tag: undefined, tel: undefined, reach: undefined })} className="btn-ghost !py-2 text-ink">Réinitialiser</Link>
+            <Link href={qs({ q: undefined, region: undefined, dep: undefined, stars: undefined, size: undefined, list: undefined, segment: undefined, tag: undefined, tel: undefined, reach: undefined, mail: undefined })} className="btn-ghost !py-2 text-ink">Réinitialiser</Link>
           </div>
         </details>
       </form>
@@ -217,7 +234,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                     <td className="p-3"><input type="checkbox" name="ids" value={c.id} className="h-4 w-4 accent-brand-500" /></td>
                     <td className="p-3">
                       <Link href={`/admin/contacts/${c.id}`} className="font-semibold hover:text-brand-600">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "—"}</Link>
-                      <span className="block max-w-[52vw] truncate text-xs text-ink/50 md:max-w-none">{c.email}{c.unsubscribed && " · désinscrit"}{c.bounced && " · adresse invalide"}</span>
+                      <span className="block max-w-[52vw] truncate text-xs text-ink/50 md:max-w-none">{c.email}{c.doNotContact ? <span className="font-semibold text-red-600"> · 🚫 ne plus contacter</span> : c.unsubscribed && " · désinscrit"}{c.bounced && <span className="font-semibold text-red-600"> · adresse invalide</span>}</span>
                       {(c.company || c.category) && <span className="block max-w-[52vw] truncate text-xs text-ink/45 md:hidden">{[c.company, c.category && categoryLabel(c.category), c.city].filter(Boolean).join(" · ")}</span>}
                     </td>
                     <td className="hidden p-3 text-ink/70 md:table-cell">{c.company ?? "—"}{(c.city || c.department) && <span className="block text-xs text-ink/45">{[c.city, c.department && `(${c.department})`].filter(Boolean).join(" ")}</span>}</td>

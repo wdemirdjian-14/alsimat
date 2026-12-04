@@ -76,6 +76,8 @@ export async function sendRichMail(opts: {
   replyTo?: string;
   unsubscribeUrl?: string;
   marketing?: boolean;
+  /** Jeton du destinataire de campagne, repris dans les avis de non-remise. */
+  token?: string;
   cc?: string;
   attachments?: { filename: string; path: string }[];
 }) {
@@ -91,8 +93,9 @@ export async function sendRichMail(opts: {
     replyTo: opts.replyTo || undefined,
     cc: opts.cc || undefined,
     attachments: opts.attachments?.length ? opts.attachments : undefined,
-    headers: opts.unsubscribeUrl
-      ? { "List-Unsubscribe": `<${opts.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
-      : undefined,
+    headers: {
+      ...(opts.unsubscribeUrl ? { "List-Unsubscribe": `<${opts.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : {}),
+      ...(opts.token ? { "X-Alsimat-Token": opts.token } : {}),
+    },
   });
 }

@@ -115,13 +115,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
             <Field label="Nom de l'expéditeur" name="senderName" defaultValue={mk.senderName} />
             <Field label="Adresse de réponse" name="replyTo" defaultValue={mk.replyTo} placeholder="commercial@alsimat.com" />
             <Field label="Adresse postale (obligatoire dans les e-mails de prospection)" name="postalAddress" defaultValue={mk.postalAddress} placeholder="Alsimat, 12 rue …, 45000 Orléans" />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="E-mails par minute" name="perMinute" type="number" defaultValue={mk.perMinute} />
-              <Field label="Plafond par jour" name="dailyLimit" type="number" defaultValue={mk.dailyLimit} />
-            </div>
             <SubmitButton />
           </form>
-          <p className="mt-4 text-xs text-ink/55">Conseil : utilisez un service d'envoi dédié (Brevo, gratuit jusqu'à 300 e-mails/jour) déclaré dans le .env du serveur (MARKETING_SMTP_*), et configurez SPF/DKIM chez IONOS. Commencez par 50 à 100 e-mails par jour puis augmentez progressivement.</p>
+          <p className="mt-4 text-xs text-ink/55">Conseil : utilisez un service d'envoi dédié (Brevo, gratuit jusqu'à 300 e-mails/jour) déclaré dans le .env du serveur (MARKETING_SMTP_*), et configurez SPF/DKIM chez IONOS. Le rythme d'envoi et la chauffe progressive se règlent dans <a href="/admin/parametres#envoi" className="font-semibold text-brand-600 underline">Paramètres → Envoi des e-mails</a> ({mk.perHour} e-mails/heure, {mk.warmup ? "chauffe activée" : "sans chauffe"}).</p>
         </Card>
       </div>
     </>

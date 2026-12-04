@@ -4,8 +4,18 @@ import type { Prisma } from "@prisma/client";
 export type ContactFilters = {
   q?: string; status?: string; segment?: string; tag?: string; list?: string;
   cat?: string; region?: string; dep?: string; stars?: string; size?: string; tel?: string; reach?: string;
+  /** Suivi e-mail : lus | cliques | desinscrits | optout | invalides */
+  mail?: string;
 };
-export const FILTER_KEYS = ["q", "status", "segment", "tag", "list", "cat", "region", "dep", "stars", "size", "tel", "reach"] as const;
+export const FILTER_KEYS = ["q", "status", "segment", "tag", "list", "cat", "region", "dep", "stars", "size", "tel", "reach", "mail"] as const;
+
+export const MAIL_FILTERS: Record<string, { label: string; where: Prisma.ContactWhereInput }> = {
+  lus: { label: "Ont lu un e-mail", where: { recipients: { some: { openedAt: { not: null } } } } },
+  cliques: { label: "Ont cliqué", where: { recipients: { some: { clickedAt: { not: null } } } } },
+  desinscrits: { label: "Désinscrits", where: { unsubscribed: true, doNotContact: false } },
+  optout: { label: "Ne plus contacter", where: { doNotContact: true } },
+  invalides: { label: "Adresses invalides", where: { bounced: true } },
+};
 
 export const NO_CATEGORY = "aucune";
 
@@ -28,7 +38,8 @@ export function contactWhere(f: ContactFilters): Prisma.ContactWhereInput {
     ...(f.stars ? { stars: Number(f.stars) } : {}),
     ...(f.size ? { size: f.size } : {}),
     ...(f.tel ? { phone: { not: null } } : {}),
-    ...(f.reach ? { unsubscribed: false, bounced: false } : {}),
+    ...(f.reach ? { unsubscribed: false, bounced: false, doNotContact: false } : {}),
+    ...(f.mail && MAIL_FILTERS[f.mail] ? MAIL_FILTERS[f.mail].where : {}),
   };
 }
 

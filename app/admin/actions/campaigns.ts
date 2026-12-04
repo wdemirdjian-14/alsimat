@@ -59,10 +59,10 @@ export async function launchCampaign(id: string, fd: FormData) {
   if (!hasAudience((c.audience ?? {}) as Audience)) redirect(`/admin/campagnes/${id}?err=audience`);
   const when = str(fd, "scheduledAt");
   if (when) {
-    await db.campaign.update({ where: { id }, data: { status: "programmee", scheduledAt: new Date(when) } });
+    await db.campaign.update({ where: { id }, data: { status: "programmee", scheduledAt: new Date(when), pauseReason: null } });
   } else {
     await materializeRecipients(id);
-    await db.campaign.update({ where: { id }, data: { status: "envoi", startedAt: c.startedAt ?? new Date(), scheduledAt: null } });
+    await db.campaign.update({ where: { id }, data: { status: "envoi", startedAt: c.startedAt ?? new Date(), scheduledAt: null, pauseReason: null } });
   }
   redirect(`/admin/campagnes/${id}?ok=1`);
 }

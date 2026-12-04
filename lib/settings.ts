@@ -68,14 +68,30 @@ export type Marketing = {
   senderName: string;
   replyTo: string;
   postalAddress: string;
+  /** Plafond absolu par jour (une fois la chauffe terminée). */
   dailyLimit: number;
-  perMinute: number;
+  /** Ancien réglage, remplacé par perHour. */
+  perMinute?: number;
+  /** Nombre maximum d'e-mails de campagne par heure. */
+  perHour: number;
+  /** Chauffe progressive de l'adresse IP / du domaine. */
+  warmup: boolean;
+  warmupStart: number;
+  /** Augmentation quotidienne, en %. */
+  warmupGrowth: number;
+  /** Date du premier jour de chauffe (AAAA-MM-JJ), fixée au premier envoi. */
+  warmupStartedAt: string;
+  /** Envoyer uniquement du lundi au vendredi. */
+  weekdaysOnly: boolean;
+  sendFrom: number;
+  sendTo: number;
   indexing: boolean;
 };
 
 export const DEFAULT_MARKETING: Marketing = {
   gtm: "", ga4: "", ads: "", adsLabel: "", metaPixel: "", googleVerification: "", bingVerification: "",
-  senderName: "Alsimat", replyTo: "", postalAddress: "", dailyLimit: 300, perMinute: 10, indexing: true,
+  senderName: "Alsimat", replyTo: "", postalAddress: "", dailyLimit: 500, perHour: 60, indexing: true,
+  warmup: true, warmupStart: 30, warmupGrowth: 25, warmupStartedAt: "", weekdaysOnly: true, sendFrom: 8, sendTo: 19,
 };
 
 export const DEFAULT_VISIBILITY: Visibility = { occasion: true, promotions: true, realisations: true, conseils: true };

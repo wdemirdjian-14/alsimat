@@ -23,10 +23,27 @@ export async function saveContact(id: string | null, fd: FormData) {
     status: str(fd, "status") ?? "nouveau", tags: tagsOf(str(fd, "tags")), source: str(fd, "source"), consent: str(fd, "consent") ?? "b2b",
     originNote: str(fd, "originNote"), notes: str(fd, "notes"), estimatedValue: str(fd, "estimatedValue") ? int(fd, "estimatedValue") : null,
     unsubscribed: fd.get("unsubscribed") === "on",
+    bounced: fd.get("bounced") === "on",
+    doNotContact: fd.get("doNotContact") === "on",
     website: str(fd, "website"),
   };
   const before = id ? await db.contact.findUnique({ where: { id } }) : null;
+  const now = new Date();
+  if (data.doNotContact) data.unsubscribed = true;
+  Object.assign(data, {
+    unsubscribedAt: data.unsubscribed ? before?.unsubscribedAt ?? now : null,
+    bouncedAt: data.bounced ? before?.bouncedAt ?? now : null,
+    bounceReason: data.bounced ? before?.bounceReason ?? "Marquée invalide manuellement" : null,
+    doNotContactAt: data.doNotContact ? before?.doNotContactAt ?? now : null,
+  });
   const saved = id ? await db.contact.update({ where: { id }, data }) : await db.contact.create({ data: { ...data, source: data.source ?? "Saisie manuelle" } });
+  const flags: [boolean | undefined, boolean, string, string][] = [
+    [before?.unsubscribed, saved.unsubscribed, "Désinscrit des e-mails (manuel)", "Réinscrit aux e-mails (manuel)"],
+    [before?.bounced, saved.bounced, "Adresse marquée invalide (manuel)", "Adresse marquée valide (manuel)"],
+    [before?.doNotContact, saved.doNotContact, "Ne plus contacter (manuel)", "Peut de nouveau être contacté (manuel)"],
+  ];
+  for (const [was, is, on, off] of flags)
+    if (before && !!was !== is) await db.activity.create({ data: { contactId: saved.id, type: "statut", title: is ? on : off, author: admin.email } });
   if (before && before.status !== saved.status)
     await db.activity.create({ data: { contactId: saved.id, type: "statut", title: `Statut : ${STATUS[before.status]?.label ?? before.status} → ${STATUS[saved.status]?.label ?? saved.status}`, author: admin.email } });
   redirect(`/admin/contacts/${saved.id}?ok=1`);
