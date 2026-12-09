@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Mail, MapPin, Phone } from "lucide-react";
+import { Lock, Mail, MapPin, Phone } from "lucide-react";
 import type { CompanyInfo } from "@/lib/site";
 import { telHref } from "@/lib/site";
 import type { NavCategory, NavLink } from "./header";
@@ -63,11 +63,16 @@ export function Footer({ company, categories, links, cookies }: { company: Compa
       <div className="border-t border-white/10">
         <div className="container-x flex flex-col gap-3 py-6 text-xs sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} {company.legalName}. Tous droits réservés.</p>
-          <ul className="flex gap-5">
+          <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <li><Link href="/mentions-legales" className="hover:text-white">Mentions légales</Link></li>
             <li><Link href="/confidentialite" className="hover:text-white">Confidentialité</Link></li>
             <li><Link href="/plan-du-site" className="hover:text-white">Plan du site</Link></li>
             {cookies && <li><CookieSettingsLink /></li>}
+            <li>
+              <a href="/admin" rel="nofollow" className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 font-semibold text-white/80 transition hover:border-white hover:text-white">
+                <Lock className="h-3.5 w-3.5" aria-hidden /> Administration
+              </a>
+            </li>
           </ul>
         </div>
       </div>
