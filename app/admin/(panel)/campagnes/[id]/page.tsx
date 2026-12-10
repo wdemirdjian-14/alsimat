@@ -96,7 +96,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
         </div>
       } />
       <Notice ok={sp.ok} />
-      {c?.status === "pause" && c.pauseReason && <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">⚠️ {c.pauseReason}. Baissez le nombre d'e-mails par heure dans <Link href="/admin/parametres#envoi" className="font-semibold underline">Paramètres</Link>, attendez quelques heures, puis relancez.</p>}
+      {c?.status === "pause" && c.pauseReason && <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">⚠️ {c.pauseReason}. <Link href={`/admin/campagnes/${c.id}?reglages=1#reglages`} className="font-semibold underline">Paramètres d'envoi</Link></p>}
       {sp.err === "audience" && <p className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">Choisissez au moins une liste de diffusion (ou une catégorie, une région, un segment…) puis enregistrez avant de lancer : par sécurité, une campagne ne part jamais vers « tous les contacts ».</p>}
       {c && sp.reglages && (
         <div id="reglages" className="mb-6 scroll-mt-24 rounded-3xl border-2 border-ink/80 bg-white p-5">

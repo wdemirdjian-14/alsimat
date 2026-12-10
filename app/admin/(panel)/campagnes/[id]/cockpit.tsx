@@ -4,6 +4,7 @@ import { AlertTriangle, CalendarClock, CheckCircle2, Circle, Pause, Play, Rocket
 import { Badge } from "@/components/admin/ui";
 import { CAMPAIGN_STATUS } from "@/lib/campaign-labels";
 import { plannedRecipients } from "@/lib/campaign-ops";
+import { sendState } from "@/lib/campaign-sender";
 import { audienceWhere, hasAudience, type Audience } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { marketingConfigured } from "@/lib/mail";
@@ -29,6 +30,8 @@ export async function Cockpit({ c, mk, confirm }: { c: Campaign; mk: Marketing; 
   const now = new Date();
   const a = (c.audience ?? {}) as Audience;
   const base = `/admin/campagnes/${c.id}`;
+  const st = await sendState();
+  const cooling = st.cooldownUntil && Date.parse(st.cooldownUntil) > Date.now() ? new Date(st.cooldownUntil) : null;
   const interested = await db.campaignRecipient.count({ where: { campaignId: c.id, interestedAt: { not: null } } });
   const [planned, byStatus, opened, clicked, invalid, unsub, sentToday, excluded] = await Promise.all([
     plannedRecipients(c),
@@ -114,6 +117,7 @@ export async function Cockpit({ c, mk, confirm }: { c: Campaign; mk: Marketing; 
   const state =
     c.status === "envoyee" ? `Terminée${c.finishedAt ? ` le ${c.finishedAt.toLocaleDateString("fr-FR")}` : ""}`
     : c.status === "pause" ? "En pause"
+    : cooling ? `Pause courte jusqu'à ${cooling.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })} : le serveur mail a refusé la connexion, nouvel essai automatique`
     : !open ? `En attente de la plage d'envoi · reprise ${next ? frDateTime(next) : "prochainement"}`
     : sentToday >= cap ? "Plafond du jour atteint · reprise au prochain jour d'envoi"
     : "Envoi en cours";

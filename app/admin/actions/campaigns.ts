@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { addContactsToCampaign } from "@/lib/campaign-ops";
-import { materializeRecipients } from "@/lib/campaign-sender";
+import { materializeRecipients, resetSendState } from "@/lib/campaign-sender";
 import { hasAudience, type Audience } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { campaignEmail } from "@/lib/campaign-email";
@@ -63,6 +63,8 @@ export async function launchCampaign(id: string, fd: FormData) {
   if (!hasAudience((c.audience ?? {}) as Audience) && !(await db.campaignRecipient.count({ where: { campaignId: id } })))
     redirect(`/admin/campagnes/${id}?err=audience`);
   const when = str(fd, "scheduledAt");
+  // Reprise manuelle : on lève l'éventuelle pause courte après un refus de connexion.
+  if (c.status === "pause") await resetSendState();
   if (when) {
     await db.campaign.update({ where: { id }, data: { status: "programmee", scheduledAt: new Date(when), pauseReason: null } });
   } else {

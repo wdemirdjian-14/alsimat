@@ -81,7 +81,7 @@ export async function SendingSettings({ back }: { back: string }) {
         <p className="mt-2 text-sm text-ink/60">
           Refus immédiat du serveur : détecté à l'envoi.{" "}
           {imap
-            ? <>Avis de non-remise reçus plus tard dans <strong>{imap.user}</strong> : lus automatiquement toutes les 10 minutes{state.checkedAt ? ` (dernière lecture ${new Date(state.checkedAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" })})` : ""}.</>
+            ? <>Avis de non-remise reçus plus tard dans <strong>{imap.user}</strong> : lus automatiquement toutes les 30 minutes{state.checkedAt ? ` (dernière lecture ${new Date(state.checkedAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" })})` : ""}.</>
             : <>Lecture des avis de non-remise : non configurée (ajoutez IMAP_HOST, ou utilisez une boîte IONOS dans SMTP_*).</>}
         </p>
         {state.error && <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">Dernière lecture en erreur : {state.error}</p>}

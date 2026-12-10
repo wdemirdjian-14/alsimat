@@ -6,16 +6,19 @@ import { db } from "./db";
  * Adresses invalides : détection
  *  1) immédiate, quand le serveur d'envoi refuse le destinataire (classifySmtpError) ;
  *  2) différée, en lisant les avis de non-remise (« Undelivered Mail… ») reçus dans la boîte
- *     d'envoi par IMAP (processBounces, appelé par le cron toutes les 10 minutes).
+ *     d'envoi par IMAP (processBounces, appelé par le cron toutes les 30 minutes).
  */
 
-export type SmtpVerdict = "invalid" | "blocked" | "temporary" | "failed";
+export type SmtpVerdict = "invalid" | "blocked" | "auth" | "auth-temporary" | "temporary" | "failed";
 
 /** Classe une erreur SMTP : adresse invalide, envoi bloqué (réputation/débit), erreur temporaire… */
 export function classifySmtpError(e: unknown): { verdict: SmtpVerdict; reason: string } {
   const err = e as { response?: string; responseCode?: number; message?: string } | null;
   const reason = String(err?.response || err?.message || e).replace(/\s+/g, " ").trim().slice(0, 300);
   const code = err?.responseCode ?? Number(reason.match(/\b([245]\d\d)\b/)?.[1] ?? 0);
+  // Identification refusée par NOTRE serveur d'envoi : ni l'adresse, ni la réputation ne sont en cause.
+  if ((err as { code?: string } | null)?.code === "EAUTH" || /authentication|auth(?:entication)? failed|invalid login|login failed|username and password|credentials|\b5\.7\.8\b/i.test(reason))
+    return { verdict: code >= 400 && code < 500 ? "auth-temporary" : "auth", reason };
   // Réputation, spam, liste noire, débit : le problème vient de l'expéditeur, pas de l'adresse.
   if (/\b(5\.7\.\d+|4\.7\.\d+)\b|spam|blacklist|block|reputation|policy|too many|rate limit|throttl|try again later|quota/i.test(reason) && !/\b5\.1\.\d+\b/.test(reason))
     return { verdict: "blocked", reason };
@@ -96,7 +99,7 @@ export async function processBounces(opts: { force?: boolean } = {}) {
   const cfg = imapConfig();
   if (!cfg) return { skipped: "IMAP non configuré" };
   const state = await bounceState();
-  if (!opts.force && state.checkedAt && Date.now() - Date.parse(state.checkedAt) < 10 * 60_000) return { skipped: "trop tôt" };
+  if (!opts.force && state.checkedAt && Date.now() - Date.parse(state.checkedAt) < 30 * 60_000) return { skipped: "trop tôt" };
   const client = new ImapFlow({ host: cfg.host, port: cfg.port, secure: cfg.port === 993, auth: { user: cfg.user, pass: cfg.pass }, logger: false, socketTimeout: 30_000 });
   let found = 0, checked = 0;
   try {

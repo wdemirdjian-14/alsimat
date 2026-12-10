@@ -11,7 +11,22 @@ const configured = () => ownSmtp() || brevoSmtp();
 const defaultFrom = () =>
   process.env.MAIL_FROM || (ownSmtp() ? `Alsimat <${process.env.SMTP_USER}>` : process.env.MARKETING_MAIL_FROM || "Alsimat <info@alsimat.com>");
 
+/**
+ * Connexion SMTP conservée et réutilisée : une seule identification pour plusieurs dizaines
+ * d'e-mails, au lieu d'une par e-mail (IONOS refuse les identifications trop fréquentes :
+ * « 454 4.7.0 Temporary authentication failure »).
+ */
+const POOL = { pool: true, maxConnections: 1, maxMessages: 50, socketTimeout: 60_000 } as const;
+
 let transporter: nodemailer.Transporter | null = null;
+
+/** Ferme les connexions en cours (après un refus d'identification, on repart d'une connexion neuve). */
+export function resetTransports() {
+  transporter?.close();
+  marketingTransporter?.close();
+  transporter = null;
+  marketingTransporter = null;
+}
 function getTransporter(): nodemailer.Transporter {
   if (!ownSmtp()) return getMarketingTransporter();
   if (!transporter) {
@@ -21,6 +36,7 @@ function getTransporter(): nodemailer.Transporter {
       port,
       secure: port === 465,
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+      ...POOL,
     });
   }
   return transporter;
@@ -62,6 +78,7 @@ function getMarketingTransporter(): nodemailer.Transporter {
       port,
       secure: port === 465,
       auth: { user: process.env.MARKETING_SMTP_USER, pass: process.env.MARKETING_SMTP_PASSWORD },
+      ...POOL,
     });
   }
   return marketingTransporter;
