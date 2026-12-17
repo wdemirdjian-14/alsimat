@@ -11,6 +11,8 @@ import { deleteCampaign, duplicateCampaign, saveCampaign, sendTest } from "../..
 import { SendingSettings } from "@/components/admin/sending-settings";
 import { plannedRecipients } from "@/lib/campaign-ops";
 import { AddContacts } from "./add-contacts";
+import { FollowUp } from "./follow-up";
+import { FOLLOW_UPS } from "@/lib/follow-up";
 import { Cockpit } from "./cockpit";
 import { CAMPAIGN_TEMPLATES } from "@/lib/campaign-templates";
 import { TestSend } from "./test-send";
@@ -30,7 +32,7 @@ const VIEWS: Record<string, { label: string; where: Prisma.CampaignRecipientWher
   echecs: { label: "Autres échecs", where: { status: "echec", bouncedAt: null } },
 };
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; modele?: string; err?: string; vue?: string; p?: string; reglages?: string; lancer?: string; q?: string; ajout?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; modele?: string; err?: string; vue?: string; p?: string; reglages?: string; lancer?: string; q?: string; ajout?: string; relance?: string }> };
 
 const TEMPLATE = `Bonjour {{prenom}},
 
@@ -55,6 +57,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
   const sp = await searchParams;
   const c0 = c;
   const tpl = !c ? CAMPAIGN_TEMPLATES.find((t) => t.key === sp.modele) : undefined;
+  const parent = c?.parentId ? await db.campaign.findUnique({ where: { id: c.parentId }, select: { name: true } }) : null;
   const audience = (c?.audience ?? {}) as Audience;
   const layout = c?.layout ?? tpl?.layout ?? "standard";
   const flyer = { ...DEFAULT_FLYER, ...((c?.flyer ?? tpl?.flyer ?? {}) as Flyer) };
@@ -107,6 +110,12 @@ export default async function CampaignPage({ params, searchParams }: Props) {
           <p className="mb-4 text-sm text-ink/55">Ces réglages s'appliquent à toutes les campagnes (ils protègent la réputation de votre adresse d'envoi).</p>
           <SendingSettings back={`/admin/campagnes/${c.id}`} />
         </div>
+      )}
+      {c?.parentId && (
+        <p className="mb-4 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
+          ↩︎ Relance de <Link href={`/admin/campagnes/${c.parentId}`} className="font-semibold underline">{parent?.name ?? "la campagne d'origine"}</Link> · cible : <strong>{FOLLOW_UPS[c.followUp ?? ""]?.label.toLowerCase() ?? "—"}</strong>
+          {sp.relance !== undefined && <> · <strong>{sp.relance} contact(s)</strong> ajoutés. Relisez l'objet et le texte proposés, faites un envoi test, puis lancez.</>}
+        </p>
       )}
       {c && <Cockpit c={c} mk={mk} confirm={!!sp.lancer} />}
       <div className="grid gap-6 lg:grid-cols-5">
@@ -222,6 +231,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
           {c && (
             <>
               <Card title="Envoi test"><TestSend action={sendTest.bind(null, c.id)} /></Card>
+              <FollowUp c={c} />
               <AddContacts c={c} q={sp.q} result={sp.ajout} />
               <div className="flex flex-wrap gap-3">
                 <form action={duplicateCampaign.bind(null, c.id)}><button className="btn-ghost !py-2.5 text-ink"><Copy className="h-4 w-4" /> Dupliquer</button></form>

@@ -8,6 +8,7 @@ import { hasAudience, type Audience } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { campaignEmail } from "@/lib/campaign-email";
 import { DEFAULT_FLYER } from "@/lib/email-template";
+import { FOLLOW_UPS, followUpContent } from "@/lib/follow-up";
 
 const FLYER_KEYS = Object.keys(DEFAULT_FLYER) as (keyof typeof DEFAULT_FLYER)[];
 import { sendRichMail } from "@/lib/mail";
@@ -127,4 +128,35 @@ export async function unscheduleCampaign(id: string) {
   await requireAdmin();
   await db.campaign.updateMany({ where: { id, status: "programmee" }, data: { status: "brouillon", scheduledAt: null } });
   redirect(`/admin/campagnes/${id}?ok=1`);
+}
+
+/**
+ * Relance : nouvelle campagne (brouillon) adressée à une partie des destinataires d'une campagne
+ * (ont cliqué, ont ouvert, n'ont pas ouvert…), avec un texte de relance proposé.
+ */
+export async function createFollowUp(id: string, fd: FormData) {
+  await requireAdmin();
+  const kind = str(fd, "kind") ?? "";
+  const target = FOLLOW_UPS[kind];
+  if (!target) redirect(`/admin/campagnes/${id}`);
+  const c = await db.campaign.findUniqueOrThrow({ where: { id } });
+  const rows = await db.campaignRecipient.findMany({
+    where: {
+      campaignId: id, ...target.where,
+      ...(fd.get("excludeInterested") === "on" ? { interestedAt: null } : {}),
+      contact: { unsubscribed: false, bounced: false, doNotContact: false },
+    },
+    select: { contactId: true },
+  });
+  const content = followUpContent(kind, c);
+  const n = await db.campaign.count({ where: { parentId: id } });
+  const copy = await db.campaign.create({
+    data: {
+      name: `Relance ${n + 1} – ${c.name} (${target.label.toLowerCase()})`, subject: content.subject, preheader: c.preheader, body: content.body,
+      ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl, image: c.image, layout: c.layout, flyer: c.flyer ?? undefined, audience: {},
+      parentId: id, followUp: kind,
+    },
+  });
+  if (rows.length) await db.campaignRecipient.createMany({ data: rows.map((r) => ({ campaignId: copy.id, contactId: r.contactId })), skipDuplicates: true });
+  redirect(`/admin/campagnes/${copy.id}?relance=${rows.length}`);
 }

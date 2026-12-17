@@ -305,6 +305,9 @@ model Campaign {
   /// Dernier envoi test (vérification avant lancement)
   testSentAt  DateTime?
   testSentTo  String?
+  /// Relance : campagne d'origine et cible choisie (cliques, ouverts, ouverts_sans_clic, non_ouverts)
+  parentId    String?
+  followUp    String?
   /// Raison d'une mise en pause automatique (serveur d'envoi qui refuse les e-mails…)
   pauseReason String?
   startedAt   DateTime?
