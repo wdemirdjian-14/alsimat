@@ -1,6 +1,7 @@
 import { audienceWhere, hasAudience, type Audience } from "./crm";
 import { db } from "./db";
 import { campaignEmail } from "./campaign-email";
+import { notAlreadyReceived, sameFamilyRecipients } from "./dedupe";
 import { oneClickUnsubscribeUrl } from "./email-template";
 import { resetTransports, sendRichMail } from "./mail";
 import { notifyAdmins } from "./push";
@@ -13,7 +14,7 @@ export async function materializeRecipients(campaignId: string) {
   const c = await db.campaign.findUniqueOrThrow({ where: { id: campaignId } });
   // Sans audience (contacts ajoutés un par un), on n'ajoute personne : jamais « tous les contacts ».
   if (!hasAudience(c.audience as Audience)) return 0;
-  const contacts = await db.contact.findMany({ where: audienceWhere(c.audience as Audience), select: { id: true } });
+  const contacts = await db.contact.findMany({ where: { ...audienceWhere(c.audience as Audience), ...notAlreadyReceived(c) }, select: { id: true } });
   await db.campaignRecipient.createMany({ data: contacts.map((x) => ({ campaignId, contactId: x.id })), skipDuplicates: true });
   return contacts.length;
 }
@@ -81,6 +82,15 @@ export async function processCampaigns() {
         await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "ignore" } });
         report.skipped++;
         continue;
+      }
+      // Dernier contrôle anti-doublon : ce contact a peut-être reçu le même message via une autre campagne entre-temps.
+      if (!c.allowResend) {
+        const dup = await db.campaignRecipient.findFirst({ where: { contactId: r.contactId, ...sameFamilyRecipients(c), status: "envoye" }, select: { campaign: { select: { name: true } } } });
+        if (dup) {
+          await db.campaignRecipient.update({ where: { id: r.id }, data: { status: "ignore", error: `Doublon : déjà reçu via « ${dup.campaign.name} »` } });
+          report.skipped++;
+          continue;
+        }
       }
       const vars = { prenom: r.contact.firstName, nom: r.contact.lastName, societe: r.contact.company, ville: r.contact.city };
       const { html, text, subject } = campaignEmail(c, m, { token: r.token, vars });

@@ -136,6 +136,7 @@ export default async function CampaignPage({ params, searchParams }: Props) {
                     ))}
                   </div>
                 </div>
+                {!c && sp.modele && <input type="hidden" name="modele" value={sp.modele} />}
                 <Field label="Nom interne" name="name" defaultValue={c?.name ?? tpl?.name} required placeholder="Prospection campings – mars" />
                 <Field label="Objet de l'e-mail" name="subject" defaultValue={c?.subject ?? tpl?.subject} required placeholder="{{prenom}}, une golfette électrique pour votre site ?" hint="Court, personnel, sans MAJUSCULES ni « GRATUIT !!! » (filtres anti-spam)." />
                 <Field label="Texte d'aperçu" name="preheader" defaultValue={c?.preheader ?? tpl?.preheader} placeholder="Affiché après l'objet dans la boîte de réception" />
@@ -208,6 +209,10 @@ export default async function CampaignPage({ params, searchParams }: Props) {
                   </div>
                 </details>
               )}
+              <label className="mb-4 flex items-start gap-2 rounded-xl border border-ink/10 p-3 text-sm">
+                <input type="checkbox" name="allowResend" defaultChecked={c?.allowResend} className="mt-0.5 h-4 w-4 accent-brand-500" />
+                <span><strong>Autoriser un nouvel envoi</strong> aux contacts qui ont déjà reçu ce message via une autre campagne (copie, même modèle, relance identique).<span className="block text-xs text-ink/50">Décoché (recommandé) : les doublons sont écartés automatiquement.</span></span>
+              </label>
               <p className="mb-4 text-xs text-ink/50">Les critères se cumulent : par exemple « Campings » + « Bretagne » + « 4★ et 5★ ».</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>

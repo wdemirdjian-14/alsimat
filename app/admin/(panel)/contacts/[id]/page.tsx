@@ -110,7 +110,7 @@ export default async function ContactPage({ params, searchParams }: Props) {
                 <Card title="Campagnes">
                   {sp.campagne && (
                     <p className={`mb-3 rounded-xl px-3 py-2 text-sm ${sp.campagne === "ok" ? "bg-brand-50 text-brand-800" : "bg-amber-50 text-amber-900"}`}>
-                      {sp.campagne === "ok" ? "Contact ajouté à la campagne : il recevra l'e-mail au rythme d'envoi." : sp.campagne === "deja" ? "Ce contact fait déjà partie de cette campagne." : "Contact exclu : désinscrit, adresse invalide ou « ne plus contacter »."}
+                      {sp.campagne === "ok" ? "Contact ajouté à la campagne : il recevra l'e-mail au rythme d'envoi." : sp.campagne === "deja" ? "Ce contact fait déjà partie de cette campagne." : sp.campagne === "doublon" ? "Doublon évité : ce contact a déjà reçu ce message via une autre campagne." : "Contact exclu : désinscrit, adresse invalide ou « ne plus contacter »."}
                     </p>
                   )}
                   {c.recipients.length > 0 ? (

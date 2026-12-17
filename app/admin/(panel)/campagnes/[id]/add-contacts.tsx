@@ -24,14 +24,14 @@ export async function AddContacts({ c, q, result }: { c: Campaign; q?: string; r
       : [],
     plannedRecipients(c),
   ]);
-  const [added, already, skipped] = (result ?? "").split("-").map(Number);
+  const [added, already, skipped, dup] = (result ?? "").split("-").map(Number);
   return (
     <div id="ajouter" className="scroll-mt-24">
       <Card title="Ajouter des contacts">
         {result && (
           <p className="mb-4 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800">
             {added ? `${nf.format(added)} contact(s) ajouté(s)${launched ? " : ils partent au rythme d'envoi." : "."}` : "Aucun nouveau contact ajouté."}
-            {already ? ` ${already} déjà dans la campagne.` : ""}{skipped ? ` ${skipped} exclu(s) (désinscrit, adresse invalide ou ne plus contacter).` : ""}
+            {already ? ` ${already} déjà dans la campagne.` : ""}{skipped ? ` ${skipped} exclu(s) (désinscrit, adresse invalide ou ne plus contacter).` : ""}{dup ? ` ${dup} doublon(s) évité(s) : déjà reçu ce message via une autre campagne.` : ""}
           </p>
         )}
         <form action={`${base}#ajouter`} className="flex gap-2">

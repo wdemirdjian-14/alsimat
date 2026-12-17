@@ -308,6 +308,10 @@ model Campaign {
   /// Relance : campagne d'origine et cible choisie (cliques, ouverts, ouverts_sans_clic, non_ouverts)
   parentId    String?
   followUp    String?
+  /// Famille de message : campagnes dupliquées, créées depuis le même modèle ou relances identiques.
+  /// Un contact ne reçoit jamais deux fois un message de la même famille (sauf allowResend).
+  family      String?
+  allowResend Boolean             @default(false)
   /// Raison d'une mise en pause automatique (serveur d'envoi qui refuse les e-mails…)
   pauseReason String?
   startedAt   DateTime?

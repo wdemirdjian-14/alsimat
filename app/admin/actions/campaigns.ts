@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { campaignEmail } from "@/lib/campaign-email";
 import { DEFAULT_FLYER } from "@/lib/email-template";
 import { FOLLOW_UPS, followUpContent } from "@/lib/follow-up";
+import { familyKey, notAlreadyReceived } from "@/lib/dedupe";
 
 const FLYER_KEYS = Object.keys(DEFAULT_FLYER) as (keyof typeof DEFAULT_FLYER)[];
 import { sendRichMail } from "@/lib/mail";
@@ -37,7 +38,11 @@ export async function saveCampaign(id: string | null, fd: FormData) {
     const c = await db.campaign.findUniqueOrThrow({ where: { id } });
     if (!["brouillon", "pause"].includes(c.status) && c.status !== "programmee") throw new Error("Une campagne envoyée ne peut plus être modifiée.");
   }
-  const saved = id ? await db.campaign.update({ where: { id }, data }) : await db.campaign.create({ data });
+  const allowResend = fd.get("allowResend") === "on";
+  const modele = str(fd, "modele");
+  const saved = id
+    ? await db.campaign.update({ where: { id }, data: { ...data, allowResend } })
+    : await db.campaign.create({ data: { ...data, allowResend, family: modele ? `modele:${modele}` : null } });
   redirect(`/admin/campagnes/${saved.id}?ok=1`);
 }
 
@@ -85,7 +90,7 @@ export async function duplicateCampaign(id: string) {
   await requireAdmin();
   const c = await db.campaign.findUniqueOrThrow({ where: { id } });
   const copy = await db.campaign.create({
-    data: { name: `${c.name} (copie)`, subject: c.subject, preheader: c.preheader, body: c.body, ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl, image: c.image, layout: c.layout, flyer: c.flyer ?? undefined, audience: c.audience ?? {} },
+    data: { name: `${c.name} (copie)`, subject: c.subject, preheader: c.preheader, body: c.body, ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl, image: c.image, layout: c.layout, flyer: c.flyer ?? undefined, audience: c.audience ?? {}, family: familyKey(c) },
   });
   redirect(`/admin/campagnes/${copy.id}`);
 }
@@ -100,7 +105,7 @@ export async function deleteCampaign(id: string) {
 export async function addToCampaign(id: string, fd: FormData) {
   const admin = await requireAdmin();
   const r = await addContactsToCampaign(id, fd.getAll("ids").map(String), admin.email);
-  redirect(`/admin/campagnes/${id}?ajout=${r.added}-${r.already}-${r.skipped}#ajouter`);
+  redirect(`/admin/campagnes/${id}?ajout=${r.added}-${r.already}-${r.skipped}-${r.dup}#ajouter`);
 }
 
 /** Depuis une fiche contact : ajoute ce contact à la campagne choisie. */
@@ -109,7 +114,7 @@ export async function addContactToCampaign(contactId: string, fd: FormData) {
   const campaignId = str(fd, "campaignId");
   if (!campaignId) redirect(`/admin/contacts/${contactId}`);
   const r = await addContactsToCampaign(campaignId, [contactId], admin.email);
-  redirect(`/admin/contacts/${contactId}?campagne=${r.added ? "ok" : r.already ? "deja" : "exclu"}#campagnes`);
+  redirect(`/admin/contacts/${contactId}?campagne=${r.added ? "ok" : r.already ? "deja" : r.dup ? "doublon" : "exclu"}#campagnes`);
 }
 
 /** Ajoute à une campagne en cours les nouveaux contacts correspondant à son audience (ex. après un import). */
@@ -140,21 +145,23 @@ export async function createFollowUp(id: string, fd: FormData) {
   const target = FOLLOW_UPS[kind];
   if (!target) redirect(`/admin/campagnes/${id}`);
   const c = await db.campaign.findUniqueOrThrow({ where: { id } });
+  // Deux relances de la même cible forment une famille : un contact ne reçoit pas deux fois la même relance.
+  const family = `${familyKey(c)}:relance:${kind}`;
+  const content = followUpContent(kind, c);
   const rows = await db.campaignRecipient.findMany({
     where: {
       campaignId: id, ...target.where,
       ...(fd.get("excludeInterested") === "on" ? { interestedAt: null } : {}),
-      contact: { unsubscribed: false, bounced: false, doNotContact: false },
+      contact: { unsubscribed: false, bounced: false, doNotContact: false, ...notAlreadyReceived({ id: "", family, allowResend: false, subject: content.subject }) },
     },
     select: { contactId: true },
   });
-  const content = followUpContent(kind, c);
   const n = await db.campaign.count({ where: { parentId: id } });
   const copy = await db.campaign.create({
     data: {
       name: `Relance ${n + 1} – ${c.name} (${target.label.toLowerCase()})`, subject: content.subject, preheader: c.preheader, body: content.body,
       ctaLabel: c.ctaLabel, ctaUrl: c.ctaUrl, image: c.image, layout: c.layout, flyer: c.flyer ?? undefined, audience: {},
-      parentId: id, followUp: kind,
+      parentId: id, followUp: kind, family,
     },
   });
   if (rows.length) await db.campaignRecipient.createMany({ data: rows.map((r) => ({ campaignId: copy.id, contactId: r.contactId })), skipDuplicates: true });

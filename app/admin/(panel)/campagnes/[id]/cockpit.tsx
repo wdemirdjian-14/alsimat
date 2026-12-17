@@ -72,6 +72,7 @@ export async function Cockpit({ c, mk, confirm }: { c: Campaign; mk: Marketing; 
             <Check ok={!!(c.subject && c.body)}>Message : « {c.subject} »</Check>
             <Check ok={planned.total > 0}>
               {planned.total ? <>{nf.format(planned.total)} destinataire(s){planned.already && planned.fromAudience ? ` (${nf.format(planned.fromAudience)} de l'audience + ${nf.format(planned.already)} ajoutés)` : planned.already ? " ajoutés à la main" : ""}</> : "Aucun destinataire : cochez une liste ou une catégorie ci-dessous, ou ajoutez des contacts."}
+              {planned.duplicates > 0 && <span className="block text-xs text-brand-700">{nf.format(planned.duplicates)} doublon(s) évité(s) : ces contacts ont déjà reçu ce message via une autre campagne.</span>}
               {excluded > 0 && <span className="block text-xs text-ink/50">{nf.format(excluded)} contact(s) de l'audience exclus automatiquement (désinscrits, adresses invalides, ne plus contacter).</span>}
             </Check>
             <Check ok={!!c.testSentAt} warn>{c.testSentAt ? <>Envoi test fait le {c.testSentAt.toLocaleDateString("fr-FR")} à {c.testSentTo}</> : "Pas encore d'envoi test : vérifiez l'e-mail dans votre boîte avant de lancer."}</Check>
